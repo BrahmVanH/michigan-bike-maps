@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const loadPublicRoutes = vi.fn();
-vi.mock('$app/environment', () => ({ browser: true, dev: false, building: false, version: 'test' }));
-vi.mock('$lib/utils/publicRoutes', () => ({ loadPublicRoutes }));
+vi.mock('$app/env', () => ({
+	browser: true,
+	dev: false,
+	building: false,
+	version: 'test'
+}));
+vi.mock('#lib/utils/publicRoutes.ts', () => ({ loadPublicRoutes }));
 
 async function freshSession() {
 	vi.resetModules();

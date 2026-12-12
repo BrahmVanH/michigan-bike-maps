@@ -12,7 +12,7 @@
 
 	import { MapStyleVariant } from '@maptiler/client';
 
-	import { createGpxRouteGroup, getGpxRouteAndCenterFromString } from '$lib/utils/geojson';
+	import { createGpxRouteGroup, getGpxRouteAndCenterFromString } from '#lib/utils/geojson.ts';
 
 	import { initialMapCenter, mapThemeOptions, MapThemeOptions } from '@/config/map';
 	import ThemeSelector from './ThemeSelector.svelte';
@@ -105,10 +105,11 @@
 		if (focus !== null) return;
 		if (!settled || fittedAll) return;
 		fittedAll = true;
-		const bounds = routeLayers.filter(Boolean).reduce<ReturnType<FeatureGroup['getBounds']> | null>(
-			(acc, layer) => (acc ? acc.extend(layer.getBounds()) : layer.getBounds()),
-			null
-		);
+		const bounds = routeLayers
+			.filter(Boolean)
+			.reduce<ReturnType<
+				FeatureGroup['getBounds']
+			> | null>((acc, layer) => (acc ? acc.extend(layer.getBounds()) : layer.getBounds()), null);
 		if (bounds?.isValid()) map.flyToBounds(bounds, { padding: [32, 32], maxZoom: 13 });
 	}
 

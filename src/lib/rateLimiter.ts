@@ -21,15 +21,23 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { RateLimiter, type RateLimiterPlugin } from 'sveltekit-rate-limiter/server';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { env } from '$env/dynamic/private';
-import { dev } from '$app/environment';
-import { DynamoRateLimiterStore } from '$lib/server/rateLimitStore';
+
+import {
+	RATE_LIMITER_SECRET,
+	RATE_LIMIT_TABLE,
+	AWS_REGION_PROD,
+	AWS_ACCESS_KEY_ID_PROD,
+	AWS_SECRET_ACCESS_KEY_PROD
+} from '$app/env/private';
+
+import { dev } from '$app/env';
+import { DynamoRateLimiterStore } from '#lib/server/rateLimitStore.ts';
 
 /** Total uploads accepted per hour across all visitors. Protects the bucket from distributed abuse. */
 export const SITE_WIDE_UPLOADS_PER_HOUR = 100;
 
-const COOKIE_SECRET = env.RATE_LIMITER_SECRET;
-const TABLE = env.RATE_LIMIT_TABLE;
+const COOKIE_SECRET = RATE_LIMITER_SECRET;
+const TABLE = RATE_LIMIT_TABLE;
 
 if (!dev) {
 	if (!COOKIE_SECRET) {
@@ -43,10 +51,10 @@ if (!dev) {
 const store = TABLE
 	? new DynamoRateLimiterStore(
 			new DynamoDBClient({
-				region: env.AWS_REGION_PROD,
+				region: AWS_REGION_PROD,
 				credentials: {
-					accessKeyId: env.AWS_ACCESS_KEY_ID_PROD ?? '',
-					secretAccessKey: env.AWS_SECRET_ACCESS_KEY_PROD ?? ''
+					accessKeyId: AWS_ACCESS_KEY_ID_PROD ?? '',
+					secretAccessKey: AWS_SECRET_ACCESS_KEY_PROD ?? ''
 				}
 			}),
 			TABLE

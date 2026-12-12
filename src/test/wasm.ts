@@ -25,7 +25,9 @@ export async function loadWasm(): Promise<GpxWasm> {
 	}
 
 	const mod = await import(/* @vite-ignore */ pathToFileURL(js).href);
-	await mod.default({ module_or_path: readFileSync(resolve(dir, 'gpx_file_processor_wasm_bg.wasm')) });
+	await mod.default({
+		module_or_path: readFileSync(resolve(dir, 'gpx_file_processor_wasm_bg.wasm'))
+	});
 	cached = mod as GpxWasm;
 	return cached;
 }

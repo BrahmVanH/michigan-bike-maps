@@ -7,9 +7,9 @@
  * - on Netlify's CDN via Netlify-CDN-Cache-Control
  * Signed URLs last an hour, longer than either cache.
  */
-import { json, type RequestHandler } from '@sveltejs/kit';
+import type { RequestHandler } from '@sveltejs/kit';
 import { getPublicRoutes } from '@/API';
-import type { PublicRoutesResult } from '$lib/server/publicRoutes';
+import type { PublicRoutesResult } from '#lib/server/publicRoutes.ts';
 
 const CACHE_MS = 5 * 60 * 1000;
 let cache: { at: number; data: PublicRoutesResult } | null = null;
@@ -19,7 +19,7 @@ export const GET: RequestHandler = async () => {
 		if (!cache || Date.now() - cache.at > CACHE_MS) {
 			cache = { at: Date.now(), data: await getPublicRoutes() };
 		}
-		return json(cache.data, {
+		return Response.json(cache.data, {
 			headers: {
 				'Cache-Control': 'public, max-age=60',
 				'Netlify-CDN-Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600'
@@ -27,7 +27,7 @@ export const GET: RequestHandler = async () => {
 		});
 	} catch (err) {
 		console.error('[api/routes] listing public routes failed', err);
-		return json(
+		return Response.json(
 			{ routes: [], truncated: false, error: 'Routes are unavailable right now.' },
 			{ status: 503, headers: { 'Cache-Control': 'no-store' } }
 		);

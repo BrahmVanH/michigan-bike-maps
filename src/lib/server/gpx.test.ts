@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { prepareGpxForStorage } from './gpx';
-import { maxPoints, maxSize } from '$lib/config/gpx';
+import { maxPoints, maxSize } from '#lib/config/gpx.ts';
 import { gpxXml, line, simpleRide } from '../../test/fixtures';
 
 const buf = (s: string) => Buffer.from(s, 'utf8');
@@ -25,6 +25,12 @@ describe('prepareGpxForStorage: accepted uploads', () => {
 		expect(gunzipSync(result.body).toString()).toBe(xml);
 	});
 
+	it('accepts standalone="no" in the XML declaration (Suunto / Sports Tracker exports)', () => {
+		const xml = simpleRide(10).replace('?>', ' standalone="no"?>');
+		expect(xml).toContain('standalone="no"');
+		expect(prepareGpxForStorage(buf(xml)).ok).toBe(true);
+	});
+
 	it('stores an already-gzipped upload byte-for-byte', () => {
 		const gz = gzipSync(simpleRide(10));
 		const result = prepareGpxForStorage(gz);
@@ -34,7 +40,9 @@ describe('prepareGpxForStorage: accepted uploads', () => {
 	});
 
 	it('tags files written by the wasm reducer as reduced-v1', () => {
-		const result = prepareGpxForStorage(gzipSync(gpxXml({ tracks: [[line(5)]], creator: 'michiganbikemaps.com' })));
+		const result = prepareGpxForStorage(
+			gzipSync(gpxXml({ tracks: [[line(5)]], creator: 'michiganbikemaps.com' }))
+		);
 		expect(result.ok && result.format).toBe('reduced-v1');
 	});
 
@@ -42,7 +50,8 @@ describe('prepareGpxForStorage: accepted uploads', () => {
 		const routeOnly = gpxXml({ routes: [line(4)] });
 		expect(prepareGpxForStorage(buf(routeOnly)).ok).toBe(true);
 
-		const singleQuoted = "<?xml version='1.0'?><gpx version='1.1' creator='x'><trk><trkseg><trkpt lat='46.5' lon='-87.4'/></trkseg></trk></gpx>";
+		const singleQuoted =
+			"<?xml version='1.0'?><gpx version='1.1' creator='x'><trk><trkseg><trkpt lat='46.5' lon='-87.4'/></trkseg></trk></gpx>";
 		expect(prepareGpxForStorage(buf(singleQuoted)).ok).toBe(true);
 
 		expect(prepareGpxForStorage(buf('\uFEFF' + simpleRide(3))).ok).toBe(true);
@@ -60,7 +69,10 @@ describe('prepareGpxForStorage: rejected uploads', () => {
 	it('rejects non-GPX content', () => {
 		expectRejected(buf('hello world, not a gpx'), /XML declaration/);
 		expectRejected(buf('<?xml version="1.0"?><kml></kml>'), /Not a GPX document/);
-		expectRejected(buf('<?xml version="1.0"?><gpx version="1.1" creator="x">'), /Not a GPX document/);
+		expectRejected(
+			buf('<?xml version="1.0"?><gpx version="1.1" creator="x">'),
+			/Not a GPX document/
+		);
 	});
 
 	it('rejects corrupt gzip', () => {
@@ -105,14 +117,17 @@ describe('prepareGpxForStorage: rejected uploads', () => {
 
 	it('rejects non-numeric or missing coordinates', () => {
 		const make = (pt: string) =>
-			buf(`<?xml version="1.0"?><gpx version="1.1" creator="x"><trk><trkseg>${pt}</trkseg></trk></gpx>`);
+			buf(
+				`<?xml version="1.0"?><gpx version="1.1" creator="x"><trk><trkseg>${pt}</trkseg></trk></gpx>`
+			);
 		expectRejected(make('<trkpt lat="abc" lon="-87"/>'), /Invalid coordinate/);
 		expectRejected(make('<trkpt lat="46"/>'), /Invalid coordinate/);
 		expectRejected(make('<trkpt lat="" lon="-87"/>'), /Invalid coordinate/);
 	});
 
 	it('rejects files without track or route points', () => {
-		const wptOnly = '<?xml version="1.0"?><gpx version="1.1" creator="x"><wpt lat="46" lon="-87"/></gpx>';
+		const wptOnly =
+			'<?xml version="1.0"?><gpx version="1.1" creator="x"><wpt lat="46" lon="-87"/></gpx>';
 		expectRejected(buf(wptOnly), /at least one track or route point/);
 	});
 

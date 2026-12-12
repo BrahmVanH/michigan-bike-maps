@@ -14,7 +14,7 @@
  * string/regex checks rather than a full XML parse.
  */
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { maxPoints, maxSize, reducedCreator, suspiciousPatterns } from '$lib/config/gpx';
+import { maxPoints, maxSize, reducedCreator, suspiciousPatterns } from '#lib/config/gpx.ts';
 
 export type GpxFormat = 'reduced-v1' | 'original';
 
@@ -40,7 +40,8 @@ function decode(buf: Buffer): { ok: true; text: string } | { ok: false; error: s
 		const out = gunzipSync(buf, { maxOutputLength: maxSize });
 		return { ok: true, text: out.toString('utf8') };
 	} catch (err) {
-		const tooLarge = err instanceof RangeError || (err as { code?: string })?.code === 'ERR_BUFFER_TOO_LARGE';
+		const tooLarge =
+			err instanceof RangeError || (err as { code?: string })?.code === 'ERR_BUFFER_TOO_LARGE';
 		return {
 			ok: false,
 			error: tooLarge ? 'GPX content is too large' : 'File is not valid gzip data'
@@ -48,7 +49,9 @@ function decode(buf: Buffer): { ok: true; text: string } | { ok: false; error: s
 	}
 }
 
-function validateText(text: string): { ok: true; pointCount: number } | { ok: false; error: string } {
+function validateText(
+	text: string
+): { ok: true; pointCount: number } | { ok: false; error: string } {
 	const content = text.replace(/^\uFEFF/, '').trim();
 
 	if (!/^<\?xml\s+version\s*=\s*["']1\.\d["']/i.test(content)) {
@@ -99,9 +102,9 @@ export function prepareGpxForStorage(upload: Buffer): PreparedGpx {
 	const checked = validateText(decoded.text);
 	if (!checked.ok) return checked;
 
-	const format: GpxFormat = new RegExp(`creator\\s*=\\s*["']${reducedCreator.replace(/\./g, '\\.')}["']`).test(
-		decoded.text
-	)
+	const format: GpxFormat = new RegExp(
+		`creator\\s*=\\s*["']${reducedCreator.replace(/\./g, '\\.')}["']`
+	).test(decoded.text)
 		? 'reduced-v1'
 		: 'original';
 

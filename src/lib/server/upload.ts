@@ -5,12 +5,12 @@
 import { superValidate } from 'sveltekit-superforms';
 import { formSchema } from '@/components/Form/schema';
 import { fail, type Actions, type ServerLoad } from '@sveltejs/kit';
-import { zod } from 'sveltekit-superforms/adapters';
+import { zod } from 'sveltekit-superforms/adapters/zod4';
 import { getPresignedUrlsforDirectory, uploadGPXFile } from '@/API';
 import { v4 as uuidv4 } from 'uuid';
 import { checkUploadRateLimit, setupRateLimiter } from '@/rateLimiter';
-import { prepareGpxForStorage } from '$lib/server/gpx';
-import { maxUploadSize } from '$lib/config/gpx';
+import { prepareGpxForStorage } from '#lib/server/gpx.ts';
+import { maxUploadSize } from '#lib/config/gpx.ts';
 import type { s3Obj } from '@/types';
 
 export const uploadLoad = (async (event) => {

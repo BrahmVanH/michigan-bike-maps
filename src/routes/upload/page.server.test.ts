@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 
 // superforms' root export also pulls in its client code, which imports
 // SvelteKit's browser-only $app modules. The server path never uses them.
-vi.mock('$app/stores', () => ({ page: {}, navigating: {}, updated: {} }));
+vi.mock('$app/state', () => ({ page: {}, navigating: {}, updated: { current: false } }));
 vi.mock('$app/forms', () => ({}));
 vi.mock('$app/navigation', () => ({}));
 
@@ -95,7 +95,11 @@ describe('upload action: validation', () => {
 	});
 
 	it('returns 400 with the reason for invalid GPX content', async () => {
-		const result = await run(postEvent(rawFile('<?xml version="1.0"?><gpx version="1.1" creator="x"><wpt lat="1" lon="1"/></gpx>')));
+		const result = await run(
+			postEvent(
+				rawFile('<?xml version="1.0"?><gpx version="1.1" creator="x"><wpt lat="1" lon="1"/></gpx>')
+			)
+		);
 		expect(result.status).toBe(400);
 		expect(result.data.uploadResult.message).toMatch(/^Invalid GPX file: .*track or route point/);
 		expect(mocks.uploadGPXFile).not.toHaveBeenCalled();
@@ -105,11 +109,19 @@ describe('upload action: validation', () => {
 describe('upload action: storing files', () => {
 	it('uploads reduced files unchanged under a fresh UUID key', async () => {
 		const reduced = gzipSync(gpxXml({ tracks: [[line(10)]], creator: 'michiganbikemaps.com' }));
-		const result = await run(postEvent(new File([new Uint8Array(reduced)], 'user-chosen-name.gpx.gz')));
+		const result = await run(
+			postEvent(new File([new Uint8Array(reduced)], 'user-chosen-name.gpx.gz'))
+		);
 
-		expect(result.uploadResult).toMatchObject({ success: true, format: 'reduced-v1', s3Status: 200 });
+		expect(result.uploadResult).toMatchObject({
+			success: true,
+			format: 'reduced-v1',
+			s3Status: 200
+		});
 		const [key, body, format] = mocks.uploadGPXFile.mock.calls[0];
-		expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.gpx\.gz$/);
+		expect(key).toMatch(
+			/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.gpx\.gz$/
+		);
 		expect(key).not.toContain('user-chosen-name');
 		expect(Buffer.from(body).equals(reduced)).toBe(true);
 		expect(format).toBe('reduced-v1');

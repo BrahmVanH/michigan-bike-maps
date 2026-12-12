@@ -58,7 +58,10 @@ export function gpxXml({
 		)
 		.join('');
 	const rte = routes
-		.map((pts) => `<rte><name>${name}</name>${pts.map((p) => pointXml('rtept', p, i++)).join('')}</rte>`)
+		.map(
+			(pts) =>
+				`<rte><name>${name}</name>${pts.map((p) => pointXml('rtept', p, i++)).join('')}</rte>`
+		)
 		.join('');
 
 	return (

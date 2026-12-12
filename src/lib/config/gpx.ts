@@ -14,7 +14,9 @@ export const suspiciousPatterns = [
 	/<script/i,
 	/javascript:/i,
 	/vbscript:/i,
-	/on\w+\s*=/i, // event handlers
+	// Event handler attributes (onload= etc.) inside a tag. Needs the space or /
+	// before "on" so words like standalone="no" in the XML declaration don't match.
+	/<[^>]*[\s/]on\w+\s*=/i,
 	/<iframe/i,
 	/<object/i,
 	/<embed/i

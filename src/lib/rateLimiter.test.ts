@@ -16,9 +16,18 @@ async function loadLimiter({ dev = false, env = {} as Record<string, string> } =
 	state.counts.clear();
 	state.fail = false;
 
-	vi.doMock('$app/environment', () => ({ dev, browser: false, building: false, version: 'test' }));
-	vi.doMock('$env/dynamic/private', () => ({ env }));
-	vi.doMock('$lib/server/rateLimitStore', () => ({
+	vi.doMock('$app/env', () => ({ dev, browser: false, building: false, version: 'test' }));
+	// Every export must exist on the mock; unset ones are undefined like in production
+	vi.doMock('$app/env/private', () => ({
+		RATE_LIMITER_SECRET: undefined,
+		RATE_LIMIT_TABLE: undefined,
+		AWS_REGION_PROD: undefined,
+		AWS_ACCESS_KEY_ID_PROD: undefined,
+		AWS_SECRET_ACCESS_KEY_PROD: undefined,
+		AWS_S3_BUCKET_GPX_PROD: undefined,
+		...env
+	}));
+	vi.doMock('#lib/server/rateLimitStore.ts', () => ({
 		DynamoRateLimiterStore: class {
 			async add(hash: string) {
 				if (state.fail) throw new Error('DynamoDB unreachable');
@@ -38,7 +47,10 @@ function fakeEvent(ip = '203.0.113.7', ua = 'Mozilla/5.0 test') {
 	const jar = new Map<string, string>();
 	const event = {
 		url: new URL('https://michiganbikemaps.com/'),
-		request: new Request('https://michiganbikemaps.com/', { method: 'POST', headers: { 'user-agent': ua } }),
+		request: new Request('https://michiganbikemaps.com/', {
+			method: 'POST',
+			headers: { 'user-agent': ua }
+		}),
 		getClientAddress: () => ip,
 		cookies: {
 			get: (name: string) => jar.get(name),
@@ -68,7 +80,9 @@ describe('checkUploadRateLimit', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { checkUploadRateLimit } = await loadLimiter({ env: {} });
 		expect(await checkUploadRateLimit(fakeEvent())).toBe('unavailable');
-		expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/RATE_LIMIT_TABLE is not set/));
+		expect(console.error).toHaveBeenCalledWith(
+			expect.stringMatching(/RATE_LIMIT_TABLE is not set/)
+		);
 	});
 
 	it('fails closed when the store errors', async () => {
@@ -94,14 +108,17 @@ describe('checkUploadRateLimit', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { checkUploadRateLimit } = await loadLimiter({ env: PROD_ENV });
 
-		for (let i = 0; i < 10; i++) expect(await checkUploadRateLimit(fakeEvent('203.0.113.7', `ua-${i}`))).toBe('ok');
+		for (let i = 0; i < 10; i++)
+			expect(await checkUploadRateLimit(fakeEvent('203.0.113.7', `ua-${i}`))).toBe('ok');
 		expect(await checkUploadRateLimit(fakeEvent('203.0.113.7', 'ua-new'))).toBe('limited');
 	});
 
 	it('caps total uploads site-wide, even from many IPs', async () => {
 		vi.spyOn(console, 'warn').mockImplementation(() => {});
 		vi.spyOn(console, 'error').mockImplementation(() => {});
-		const { checkUploadRateLimit, SITE_WIDE_UPLOADS_PER_HOUR } = await loadLimiter({ env: PROD_ENV });
+		const { checkUploadRateLimit, SITE_WIDE_UPLOADS_PER_HOUR } = await loadLimiter({
+			env: PROD_ENV
+		});
 
 		for (let i = 0; i < SITE_WIDE_UPLOADS_PER_HOUR; i++) {
 			expect(await checkUploadRateLimit(fakeEvent(`10.0.${i >> 8}.${i & 255}`))).toBe('ok');

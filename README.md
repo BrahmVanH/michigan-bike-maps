@@ -49,7 +49,7 @@ hosted on Netlify.
 
 ## Running locally
 
-Requirements: Node 20+, the Rust toolchain (`rustup`; `rust-toolchain.toml`
+Requirements: Node 22.17+, the Rust toolchain (`rustup`; `rust-toolchain.toml`
 pins stable plus the `wasm32-unknown-unknown` target) and
 [wasm-pack](https://rustwasm.github.io/wasm-pack/) 0.13.
 
@@ -71,15 +71,15 @@ In dev mode:
 
 Set these in `.env` locally and in Netlify's site settings for production.
 
-| Variable | Purpose |
-|---|---|
-| `AWS_REGION_PROD` | AWS region of the bucket and table (`us-east-2`) |
-| `AWS_ACCESS_KEY_ID_PROD`, `AWS_SECRET_ACCESS_KEY_PROD` | IAM user the site runs as |
-| `AWS_S3_BUCKET_GPX_PROD` | Bucket for uploads and instruction images |
-| `RATE_LIMIT_TABLE` | DynamoDB table for shared rate-limit counters. **Required in production**: without it every upload is refused |
-| `RATE_LIMITER_SECRET` | Signs the rate-limit cookie. Without it the cookie limit is off (IP limits still apply) |
-| `PUBLIC_MAP_TILER_API_KEY` | MapTiler key for the dark map themes |
-| `MAP_TILER_API_KEY`, `OPEN_TOPO_API_KEY` | Not currently used (their API routes are commented out) |
+| Variable                                               | Purpose                                                                                                       |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `AWS_REGION_PROD`                                      | AWS region of the bucket and table (`us-east-2`)                                                              |
+| `AWS_ACCESS_KEY_ID_PROD`, `AWS_SECRET_ACCESS_KEY_PROD` | IAM user the site runs as                                                                                     |
+| `AWS_S3_BUCKET_GPX_PROD`                               | Bucket for uploads and instruction images                                                                     |
+| `RATE_LIMIT_TABLE`                                     | DynamoDB table for shared rate-limit counters. **Required in production**: without it every upload is refused |
+| `RATE_LIMITER_SECRET`                                  | Signs the rate-limit cookie. Without it the cookie limit is off (IP limits still apply)                       |
+| `PUBLIC_MAP_TILER_API_KEY`                             | MapTiler key for the dark map themes                                                                          |
+| `MAP_TILER_API_KEY`, `OPEN_TOPO_API_KEY`               | Not currently used (their API routes are commented out)                                                       |
 
 ## AWS setup
 

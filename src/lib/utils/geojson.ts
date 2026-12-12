@@ -1,7 +1,22 @@
-import type { Feature, FeatureCollection, GeoJsonObject, Geometry, LineString, Position } from 'geojson';
+import type {
+	Feature,
+	FeatureCollection,
+	GeoJsonObject,
+	Geometry,
+	LineString,
+	Position
+} from 'geojson';
 import * as togeojson from '@mapbox/togeojson';
 import { MapThemeOptions, colorStopVariants } from '@/config/map';
-import { featureGroup, latLngBounds, Layer, polyline as polylineL, Polyline, type LatLng, type LatLngTuple } from 'leaflet';
+import {
+	featureGroup,
+	latLngBounds,
+	Layer,
+	polyline as polylineL,
+	Polyline,
+	type LatLng,
+	type LatLngTuple
+} from 'leaflet';
 
 export type { FeatureCollection } from 'geojson';
 
@@ -21,7 +36,7 @@ const getColorStopVariant = (mapTheme: MapThemeOptions) => {
 		case MapThemeOptions.winterDark:
 			return colorStopVariants.winterDark;
 	}
-}
+};
 
 export const getGeoJsonRouteCenter = (routeCoordinates: number[][]) => {
 	// const positions = geoJsonRouteData.features[0].geometry.coordinates;
@@ -37,7 +52,6 @@ export const getGeoJsonRouteCenter = (routeCoordinates: number[][]) => {
 	return center;
 };
 
-
 export const convertGpxStringToGeoJson = (gpxString: string) => {
 	const parser = new DOMParser();
 	const gpxDoc = parser.parseFromString(gpxString, 'text/xml');
@@ -48,7 +62,6 @@ export const convertGpxStringToGeoJson = (gpxString: string) => {
 
 export const getColorFromElevation = (x: number, mapTheme: MapThemeOptions) => {
 	try {
-
 		const colorStops = getColorStopVariant(mapTheme);
 
 		x = Math.max(0, Math.min(1, x));
@@ -99,8 +112,6 @@ export const getColorFromElevation = (x: number, mapTheme: MapThemeOptions) => {
 	}
 };
 
-
-
 // if (x > 0.933) {
 //   return "rgb(0, 76, 153)"; // Vivid nebula blue
 // } else if (x > 0.866) {
@@ -133,11 +144,9 @@ export const getColorFromElevation = (x: number, mapTheme: MapThemeOptions) => {
 //   return "rgb(51, 0, 102)"; // Vivid deep indigo
 // }
 
-
-
 export function lineStringToFeatureCollection(geoJsonObject: {
 	geometry: {
-		type: 'LineString',
+		type: 'LineString';
 		coordinates: number[][];
 	};
 	[key: string]: any;
@@ -147,13 +156,13 @@ export function lineStringToFeatureCollection(geoJsonObject: {
 		type: 'Feature',
 		geometry: {
 			type: 'LineString',
-			coordinates: geometry.coordinates,
+			coordinates: geometry.coordinates
 		} as Geometry,
-		properties,
+		properties
 	};
 	return {
 		type: 'FeatureCollection',
-		features: [feature],
+		features: [feature]
 	};
 }
 
@@ -249,32 +258,32 @@ function fadeInPolylines(polylines: Polyline[]) {
 
 /** Imports Leaflet, so only use from client-only code (the lazily loaded map). */
 export async function getGpxRouteAndCenterFromString(gpxString: string) {
-  try {
-    const featureCollection = await convertGpxStringToGeoJson(gpxString);
+	try {
+		const featureCollection = await convertGpxStringToGeoJson(gpxString);
 
-    const routeFeature = featureCollection.features.find(
-      (feature: Feature<Geometry>) => feature.geometry.type === 'LineString'
-    ) as Feature<LineString>;
+		const routeFeature = featureCollection.features.find(
+			(feature: Feature<Geometry>) => feature.geometry.type === 'LineString'
+		) as Feature<LineString>;
 
-    if (!routeFeature) {
-      throw new Error('No valid route found in GPX file');
-    }
+		if (!routeFeature) {
+			throw new Error('No valid route found in GPX file');
+		}
 
-    const routeCoordinates = routeFeature.geometry.coordinates;
+		const routeCoordinates = routeFeature.geometry.coordinates;
 
-    if (!routeCoordinates) {
-      throw new Error('No route coordinates found in GeoJSON file');
-    }
-    // const geoJsonRouteData = convertToGeoJson(gpxRouteData);
-    // const routeCenter = getRouteCenter(gpxRouteData);
+		if (!routeCoordinates) {
+			throw new Error('No route coordinates found in GeoJSON file');
+		}
+		// const geoJsonRouteData = convertToGeoJson(gpxRouteData);
+		// const routeCenter = getRouteCenter(gpxRouteData);
 
-    const routeCenter = getGeoJsonRouteCenter(routeCoordinates);
-    
-    // downloadGeoJSONasSVG(geoJsonRouteData, "my-map.svg");
+		const routeCenter = getGeoJsonRouteCenter(routeCoordinates);
 
-    return { routeFeature, routeCenter };
-  } catch (err: any) {
-    // console.error('Error in getting gpx route and center from gpx string: ', err);
-    throw new Error(`Error in getting gpx route and center from gpx string: ${err}`);
-  }
+		// downloadGeoJSONasSVG(geoJsonRouteData, "my-map.svg");
+
+		return { routeFeature, routeCenter };
+	} catch (err: any) {
+		// console.error('Error in getting gpx route and center from gpx string: ', err);
+		throw new Error(`Error in getting gpx route and center from gpx string: ${err}`);
+	}
 }

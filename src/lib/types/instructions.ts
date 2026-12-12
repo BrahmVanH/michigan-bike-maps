@@ -1,17 +1,16 @@
-import type { s3Obj } from "."
+import type { s3Obj } from '.';
 
 export interface Config {
-  sources: Source[]
+	sources: Source[];
 }
 
 type Source = {
-  id: string,
-  title: string,
-  downloadSteps: DownloadStep[],
-  
-}
+	id: string;
+	title: string;
+	downloadSteps: DownloadStep[];
+};
 
 type DownloadStep = {
-  imgKey?: string,
-  text: string
-}
+	imgKey?: string;
+	text: string;
+};
