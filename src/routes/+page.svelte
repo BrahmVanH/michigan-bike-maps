@@ -1,16 +1,64 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import type { Component } from 'svelte';
 	import { fade } from 'svelte/transition';
+	import { dev } from '$app/env';
 	import { routeSession as session } from '#lib/routeSession.svelte.ts';
 	import Form from '@/components/Form/index.svelte';
+	import type { MapPerfInfo, MapRenderer, RouteMapProps } from '#lib/components/map/types.ts';
+	import RendererBadge from '#lib/components/map/RendererBadge.svelte';
+	import {
+		chooseMapRenderer,
+		rememberMapLibreFailure,
+		type MapRendererReason
+	} from '#lib/utils/mapRenderer.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	let lazyMap = $state<Promise<any> | null>(null);
+	type MapModule = { default: Component<RouteMapProps> };
+
+	let lazyMap = $state<Promise<MapModule> | null>(null);
+	let usingMapLibre = false;
+
+	// For the dev-only renderer badge
+	let activeRenderer = $state<MapRenderer | null>(null);
+	let rendererReason = $state<MapRendererReason>('ssr');
+	let rendererFallback = $state<string | null>(null);
+	let mapPerf = $state<MapPerfInfo | null>(null);
+
+	const loadLeaflet = (): Promise<MapModule> => import('#lib/components/map/index.svelte');
+
+	/** MapLibre couldn't start or lost WebGL for good: switch to Leaflet. */
+	function handleMapFail(reason: string) {
+		if (!usingMapLibre) return;
+		usingMapLibre = false;
+		console.warn(`MapLibre map failed (${reason}); using the Leaflet map instead`);
+		rememberMapLibreFailure();
+		activeRenderer = 'leaflet';
+		rendererFallback = reason;
+		// Leaflet draws every session route from scratch on mount, so the
+		// swap doesn't lose anything.
+		lazyMap = loadLeaflet();
+	}
 
 	// Open on desktop, collapsed on phones where the form would cover the map
 	let cardOpen = $state(false);
+
+	// Theme picker. Loaded with the map rather than in this page's own bundle,
+	// since it pulls in the theme config (and MapTiler's style list).
+	let ThemePanel = $state<Component | null>(null);
+	let themeOpen = $state(false);
+
+	// One card at a time, so the stack never grows taller than the screen
+	function toggleUpload(open: boolean) {
+		cardOpen = open;
+		if (open) themeOpen = false;
+	}
+	function toggleTheme(open: boolean) {
+		themeOpen = open;
+		if (open) cardOpen = false;
+	}
 
 	// Widen the card while a route preview is showing so the preview is twice
 	// its normal size (400x224 in the standalone form -> 800x448, plus padding)
@@ -23,8 +71,25 @@
 
 	onMount(() => {
 		cardOpen = window.matchMedia('(min-width: 1024px)').matches;
-		lazyMap = import('#lib/components/map/index.svelte');
+		const choice = chooseMapRenderer();
+		usingMapLibre = choice.renderer === 'maplibre';
+		activeRenderer = choice.renderer;
+		rendererReason = choice.reason;
+		lazyMap = usingMapLibre
+			? import('#lib/components/map/MapLibreMap.svelte').catch((err) => {
+					// A chunk that won't download is a network or deploy problem, not a
+					// WebGL one, so don't record a MapLibre failure for the session.
+					console.error('Could not load the MapLibre map, using Leaflet', err);
+					usingMapLibre = false;
+					activeRenderer = 'leaflet';
+					rendererFallback = 'MapLibre chunk failed to load';
+					return loadLeaflet();
+				})
+			: loadLeaflet();
 		session.loadPublic();
+		import('#lib/components/map/ThemeSelector.svelte')
+			.then((m) => (ThemePanel = m.default))
+			.catch((err) => console.error('Could not load the theme picker', err));
 	});
 </script>
 
@@ -37,7 +102,18 @@
 					routes={session.routes}
 					focus={session.focus}
 					settled={session.publicStatus !== 'loading'}
+					onfail={handleMapFail}
+					onperf={dev ? (info) => (mapPerf = info) : undefined}
 				/>
+
+				{#if dev && activeRenderer}
+					<RendererBadge
+						active={activeRenderer}
+						reason={rendererReason}
+						fallback={rendererFallback}
+						perf={activeRenderer === 'maplibre' ? mapPerf : null}
+					/>
+				{/if}
 
 				<!-- Route loading status -->
 				<div
@@ -65,18 +141,27 @@
 		{/await}
 	{/if}
 
-	<!-- Upload card. Bottom-left keeps clear of zoom, theme picker and attribution.
+	<!-- Upload card and theme picker. Bottom-left keeps clear of zoom and attribution.
 	     z-10 (not higher) so the instructions sheet, portalled to <body> at z-50, opens above it. -->
 	<section
 		in:fade={{ duration: 800, delay: 1500 }}
 		class="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-2 z-10 sm:left-4"
-		aria-label="Share your ride"
+		aria-label="Map controls"
 	>
+		{#if ThemePanel && themeOpen}
+			<div
+				id="theme-card"
+				class="mb-2 max-h-[calc(100dvh-8rem)] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto rounded-lg bg-black/80 p-4"
+			>
+				<ThemePanel />
+			</div>
+		{/if}
+
 		<!-- Hidden rather than removed, so closing it doesn't lose a file in progress -->
 		<div
 			id="upload-card"
 			class:hidden={!cardOpen}
-			class="max-h-[calc(100dvh-6rem)] {previewing
+			class="mb-2 max-h-[calc(100dvh-8rem)] {previewing
 				? 'w-[min(52rem,calc(100vw-1rem))]'
 				: 'w-[min(22rem,calc(100vw-1rem))]'} overflow-y-auto rounded-lg"
 		>
@@ -91,32 +176,59 @@
 				setGpxString={addToMap}
 			/>
 		</div>
-		{#if cardOpen}
-			<button
-				type="button"
-				class="map-action mt-2"
-				aria-controls="upload-card"
-				aria-expanded="true"
-				onclick={() => (cardOpen = false)}
-			>
-				Hide
-			</button>
-		{:else}
-			<button
-				type="button"
-				class="map-action"
-				aria-controls="upload-card"
-				aria-expanded="false"
-				onclick={() => (cardOpen = true)}
-			>
-				<svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-					<path
-						d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"
-					/>
-				</svg>
-				Share your ride
-			</button>
-		{/if}
+		<div class="flex flex-col items-start gap-2">
+			{#if cardOpen}
+				<button
+					type="button"
+					class="map-action"
+					aria-controls="upload-card"
+					aria-expanded="true"
+					onclick={() => toggleUpload(false)}
+				>
+					Hide
+				</button>
+			{:else}
+				<button
+					type="button"
+					class="map-action"
+					aria-controls="upload-card"
+					aria-expanded="false"
+					onclick={() => toggleUpload(true)}
+				>
+					<svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+						<path
+							d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"
+						/>
+					</svg>
+					Share your ride
+				</button>
+			{/if}
+			{#if ThemePanel}
+				<button
+					type="button"
+					class="map-action"
+					aria-controls="theme-card"
+					aria-expanded={themeOpen}
+					onclick={() => toggleTheme(!themeOpen)}
+				>
+					<!-- Stacked layers -->
+					<svg
+						class="h-4 w-4"
+						viewBox="0 0 20 20"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M10 3 2.5 7 10 11l7.5-4L10 3Z" fill="currentColor" />
+						<path d="m2.5 10.5 7.5 4 7.5-4" />
+						<path d="m2.5 14 7.5 4 7.5-4" />
+					</svg>
+					{themeOpen ? 'Hide theme' : 'Theme'}
+				</button>
+			{/if}
+		</div>
 	</section>
 </main>
 
