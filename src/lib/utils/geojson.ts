@@ -215,36 +215,36 @@ export function createGpxRouteGroup(
 
 				polylines.push(polyline);
 			});
-			if (fadeIn) {
-				let opacity = 0;
-				const fadeInterval = setInterval(() => {
-					opacity += 0.05;
-					if (opacity >= 1) {
-						opacity = 1;
-						clearInterval(fadeInterval);
-					}
-					polylines.forEach((polyline) => polyline.setStyle({ opacity }));
-				}, 900);
-				// let start: number | null = null;
-				// const duration = 5000; // 2 seconds
-
-				// function animateFade(timestamp: number) {
-				// 	if (!start) start = timestamp;
-				// 	const elapsed = timestamp - start;
-				// 	let opacity = Math.min(elapsed / duration, 1);
-
-				// 	polylines.forEach((polyline) => polyline.setStyle({ opacity }));
-
-				// 	if (opacity < 1) {
-				// 		requestAnimationFrame(animateFade);
-				// 	}
-				// }
-				// requestAnimationFrame(animateFade);
-			}
+			if (fadeIn) fadeInPolylines(polylines);
 		}
 	});
 
 	return routeGroup;
+}
+
+const ROUTE_FADE_MS = 700;
+
+/**
+ * Fades the route's segments from transparent to opaque over ROUTE_FADE_MS
+ * with an ease-out curve. Leaflet's canvas renderer batches the restyles
+ * into one redraw per frame. Skipped (shown immediately) for reduced motion.
+ */
+function fadeInPolylines(polylines: Polyline[]) {
+	const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+	if (reduceMotion) {
+		polylines.forEach((p) => p.setStyle({ opacity: 1 }));
+		return;
+	}
+
+	let start: number | null = null;
+	const step = (now: number) => {
+		start ??= now;
+		const t = Math.min((now - start) / ROUTE_FADE_MS, 1);
+		const opacity = 1 - Math.pow(1 - t, 3); // ease-out cubic
+		polylines.forEach((p) => p.setStyle({ opacity }));
+		if (t < 1) requestAnimationFrame(step);
+	};
+	requestAnimationFrame(step);
 }
 
 /** Imports Leaflet, so only use from client-only code (the lazily loaded map). */

@@ -249,8 +249,4 @@
 		opacity: 1 !important;
 		transform: none;
 	}
-
-	:global(.elevation-line) {
-		transition: opacity 2s ease-in-out;
-	}
 </style>

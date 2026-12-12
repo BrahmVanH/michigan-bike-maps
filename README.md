@@ -1,75 +1,153 @@
 # Michigan Bike Maps
-  
-  [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)]
 
-  ![screenshot of deployed app](static/screenshot.png)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-[michiganbikemaps.com](https://www.michiganbikemaps.com)
-  
-  ## Description 
-  
-  This is the client application for the Michigan Bike Maps project to aims to offer route planning for cyclists across the state of Michigan. Currently we are in R & D, and are accepting crowd sourced GPX data from the community. Please consider contributing! 
-   
-  The application in its current state is built with Svelte 5 and SvelteKit and uses a custom GPX Compressor wasm program to reduce file sizes as they are sent to an AWS S3 bucket.
-  
-  ## Table of Contents
+![screenshot of deployed app](static/screenshot.png)
 
-  ⋆[Installation](#Installation)
-  ⋆[Usage](#Usage)
-  ⋆[Credits](#Credits)
-  ⋆[License](#License)
-  ⋆[Features](#Features)
-  ⋆[Contributions](#Contributions)
-  ⋆[Test](#Contributions)
+Live site: [michigan-bike-maps.netlify.app](https://michigan-bike-maps.netlify.app)
 
-  ## Installation 
+Michigan Bike Maps collects GPX rides from cyclists to build a route map of
+Michigan. The project is in R&D and is deliberately kept out of search
+engines (see [Search engines](#search-engines)).
 
-  To play with this application locally you will need to have the Rust toolchain, Node > 20.0, and NPM.
-  From github, download the source code through whatever route you see fit. Unzip the project, navigate to the root of the project in your CLI client and run:
-  <pre> $ npm install </pre>
-  To install the required dependencies for the root project. 
-  Next, navigate to the gpx-file-processor-wasm directory in the project and run:
-  <pre> $ cargo build </pre>
-  To build the rust application and confirm environment compatibility.
+## What it does
 
-  ## Usage
+- **`/`**: a full-screen map of everyone's shared routes, coloured by
+  elevation, with a "Share your ride" card linking to the upload page.
+- **`/upload`**: the upload form. After choosing a GPX file the rider sees a
+  preview and uses two sliders to hide the start and end of the ride (so it
+  doesn't reveal where they live or work). On success they're taken back to
+  the map, zoomed to their route.
 
-  After following the above installation instructions, navigate to the root of the project within your CLI client and run: 
-  <pre> $ npm run dev </pre>
-  The application should start up locally.
+### How an upload is processed
 
-  ## Credits 
+1. **In the browser**: the file is checked, then a Rust/WebAssembly module
+   (`gpx-file-processor-wasm/`) trims the chosen start/end distance, keeps only
+   latitude, longitude and elevation (rounded to about 1 m), drops names,
+   times, device and fitness data, and gzips the result as GPX 1.1.
+   The raw file is never uploaded.
+2. **On the server** (`src/routes/upload/+page.server.ts`): rate limits are
+   checked, the file is validated again (size, gzip bombs, coordinates,
+   script content), and it's stored in S3.
+3. **Storage**: processed uploads go to `routes/v1/` and are public on the
+   map. Anything else goes to `gpx/` and is never listed. Older uploads from
+   before the trim sliders are in `gpx/`.
 
-  Myles Walimaa, Brahm Van Houzen
-  
+### How the map loads routes
 
-  ## License
+`GET /api/routes` lists the newest 300 files in `routes/v1/` and returns
+short-lived (1 hour) signed S3 links. The browser downloads each small file
+directly from S3. The list is cached for 5 minutes per server instance and on
+Netlify's CDN, so a new upload can take up to 5 minutes to appear for other
+visitors.
 
-  (https://opensource.org/licenses/MIT)  
+## Tech
 
-  ## Features
+SvelteKit 2 (Svelte 5), Tailwind 4, Leaflet with OpenTopoMap and MapTiler
+tiles, Rust compiled to WebAssembly with wasm-pack, AWS S3 and DynamoDB,
+hosted on Netlify.
 
-  - File compression
+## Running locally
 
-  ## Technologies
+Requirements: Node 20+, the Rust toolchain (`rustup`; `rust-toolchain.toml`
+pins stable plus the `wasm32-unknown-unknown` target) and
+[wasm-pack](https://rustwasm.github.io/wasm-pack/) 0.13.
 
-  - SvelteKit
-  - TailwindCSS
-  - WebAssembly
-  - Rust
-  - Netlify
+```bash
+npm ci
+npm run dev
+```
 
-  ## Contributions
+`npm run dev` builds the wasm package into `static/wasm/` first.
 
-  Please consider visiting [michiganbikemaps.com](https://www.michiganbikemaps.com) and uploading any and all gpx files you may have of you bicycle adventures!
+In dev mode:
 
+- **Uploads are not saved.** The upload action returns a mock success instead
+  of writing to S3. Your route still shows on the map for that visit.
+- **The map reads the real bucket**, so production routes appear locally.
+- **Rate limits are off.**
 
+## Environment variables
 
-  ## Questions
+Set these in `.env` locally and in Netlify's site settings for production.
 
-  If you have any questions about the project you can reach out to me via email or GitHub with the information below. 
+| Variable | Purpose |
+|---|---|
+| `AWS_REGION_PROD` | AWS region of the bucket and table (`us-east-2`) |
+| `AWS_ACCESS_KEY_ID_PROD`, `AWS_SECRET_ACCESS_KEY_PROD` | IAM user the site runs as |
+| `AWS_S3_BUCKET_GPX_PROD` | Bucket for uploads and instruction images |
+| `RATE_LIMIT_TABLE` | DynamoDB table for shared rate-limit counters. **Required in production**: without it every upload is refused |
+| `RATE_LIMITER_SECRET` | Signs the rate-limit cookie. Without it the cookie limit is off (IP limits still apply) |
+| `PUBLIC_MAP_TILER_API_KEY` | MapTiler key for the dark map themes |
+| `MAP_TILER_API_KEY`, `OPEN_TOPO_API_KEY` | Not currently used (their API routes are commented out) |
 
-  >Email: brahm@brahmvanhouzen.studio
+## AWS setup
 
-  >GitHub: [brahmvanh](https://github.com/brahmvanh)
-  
+**S3 bucket**
+
+- IAM user needs `s3:PutObject` on `routes/v1/*` and `gpx/*`, `s3:GetObject`
+  on `routes/v1/*` and `instructions/*`, and `s3:ListBucket` for those
+  prefixes.
+- A CORS rule allowing `GET` from the site's origins, so browsers can
+  download route files. Netlify deploy previews use
+  `https://*--michigan-bike-maps.netlify.app`.
+
+**DynamoDB rate-limit table**
+
+- Partition key `pk` (String), on-demand billing, TTL enabled on `expiresAt`.
+- IAM user needs `dynamodb:UpdateItem` on the table.
+
+Limits (in `src/lib/rateLimiter.ts`): 5 uploads per minute per browser,
+2 per minute per cookie, 10 per hour per IP, and 100 per hour site-wide. If
+DynamoDB can't be reached, uploads are refused rather than accepted without
+limits, and the error is logged with a `[rate-limit]` prefix.
+
+## Tests
+
+```bash
+npm run wasm       # tests use the built package in static/wasm
+npm test           # Vitest
+npm run test:rust  # cargo test for the wasm crate
+npm run check      # svelte-check (types)
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs all four on every push to
+`main` and on pull requests. Netlify builds don't run tests.
+
+The most important tests:
+
+- `src/lib/wasm.test.ts`: the preview shows exactly what gets uploaded, for
+  every slider position. If this fails, riders could upload more than they
+  think.
+- `src/lib/server/gpx.test.ts`: server-side upload validation.
+- `src/lib/utils/ssr-safe.test.ts`: modules used during server rendering
+  don't load Leaflet (which crashes without `window`).
+
+## Deploying
+
+Pushing to `main` deploys on Netlify using `build-netlify.sh`, which installs
+Rust and wasm-pack, builds the wasm package and then the site.
+
+## Search engines
+
+The site sends `noindex` (a `<meta>` tag in `src/app.html` and an
+`X-Robots-Tag` header from `src/hooks.server.ts` and `netlify.toml`), and
+`static/robots.txt` disallows all crawling. The SEO component is commented
+out in `src/routes/+layout.svelte`. Reverse all of these to open the site to
+search engines.
+
+## Credits
+
+Myles Walimaa, Brahm Van Houzen
+
+## License
+
+[MIT](https://opensource.org/licenses/MIT)
+
+## Contributing
+
+Upload your rides at
+[michigan-bike-maps.netlify.app/upload](https://michigan-bike-maps.netlify.app/upload).
+
+Questions: brahm@brahmvanhouzen.studio, or [brahmvanh](https://github.com/brahmvanh)
+on GitHub.

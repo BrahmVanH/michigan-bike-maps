@@ -15,3 +15,5 @@
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
+    # Static files (images, JS, robots.txt). Pages get this from hooks.server.ts.
+    X-Robots-Tag = "noindex, nofollow, noarchive"

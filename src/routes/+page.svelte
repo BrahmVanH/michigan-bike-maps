@@ -1,249 +1,123 @@
 <script lang="ts">
-	import type { PageData } from './$types';
+	import { onMount } from 'svelte';
+	import { fade } from 'svelte/transition';
+	import { routeSession as session } from '$lib/routeSession.svelte';
 	import Form from '@/components/Form/index.svelte';
-	import harlowContour from '$lib/images/harlow-area-contour-2-01.jpg';
-	import harlowContourMobile from '$lib/images/harlow-area-contour-mobile-01.jpg';
-	import { onMount, tick } from 'svelte';
-	import { fade, fly } from 'svelte/transition';
-	import { loadPublicRoutes, type PublicRoutesProgress } from '$lib/utils/publicRoutes';
+	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
 	let lazyMap = $state<Promise<any> | null>(null);
 
-	const { form, instructionsImgObjs } = data;
+	// Open on desktop, collapsed on phones where the form would cover the map
+	let cardOpen = $state(false);
 
-	let view = $state<'upload' | 'map'>('upload');
+	// Widen the card while a route preview is showing so the preview is twice
+	// its normal size (400x224 in the standalone form -> 800x448, plus padding)
+	let previewing = $state(false);
 
-	// Every route this visit: everyone's public routes plus your own uploads.
-	// Append-only, so indexes stay valid for `focus`.
-	let routes = $state.raw<string[]>([]);
-	const routeIndex = new Map<string, number>(); // GPX text -> index, for de-duplication
-	let focus = $state<number | null>(null); // your latest upload, if any
-	let showAddRoute = $state(false);
-	let addRouteButton = $state<HTMLButtonElement | null>(null);
-
-	let publicStatus = $state<'idle' | 'loading' | 'done' | 'error'>('idle');
-	let progress = $state<PublicRoutesProgress | null>(null);
-	let showStatus = $state(false);
-
-	function addRoutes(batch: string[]) {
-		const fresh = batch.filter((gpx) => !routeIndex.has(gpx));
-		if (fresh.length === 0) return;
-		fresh.forEach((gpx, i) => routeIndex.set(gpx, routes.length + i));
-		routes = [...routes, ...fresh];
-	}
-
-	/** Your own upload: add it (once) and focus the map on it. */
-	function addMyRoute(gpx: string) {
-		addRoutes([gpx]);
-		focus = routeIndex.get(gpx) ?? null;
-		view = 'map';
-		startPublicLoad();
-	}
-
-	function delayedAddMyRoute(gpx: string) {
-		setTimeout(() => {
-			addMyRoute(gpx);
-			showAddRoute = false;
-		}, 1500);
-	}
-
-	function openMap() {
-		focus = null;
-		view = 'map';
-		startPublicLoad();
-	}
-
-	/** Downloads everyone's routes once per visit, adding them in batches. */
-	async function startPublicLoad() {
-		if (publicStatus === 'loading' || publicStatus === 'done') return;
-		publicStatus = 'loading';
-		showStatus = true;
-
-		let pending: string[] = [];
-		const flush = () => {
-			if (pending.length) addRoutes(pending);
-			pending = [];
-		};
-		const flusher = setInterval(flush, 500);
-
-		try {
-			await loadPublicRoutes({
-				onRoute: (gpx) => pending.push(gpx),
-				onProgress: (p) => (progress = p)
-			});
-			flush();
-			publicStatus = 'done';
-			setTimeout(() => (showStatus = false), 5000);
-		} catch (err) {
-			console.error('Could not load public routes', err);
-			publicStatus = 'error';
-		} finally {
-			clearInterval(flusher);
-		}
-	}
-
-	async function closeAddRoute() {
-		showAddRoute = false;
-		await tick();
-		addRouteButton?.focus();
-	}
-
-	function backToUpload() {
-		showAddRoute = false;
-		view = 'upload';
-	}
-
-	function onKeydown(e: KeyboardEvent) {
-		// Let open dialogs/sheets inside the form handle their own Escape first
-		const nestedOpen = document.querySelector('dialog[open], [role="dialog"][data-state="open"]');
-		if (e.key === 'Escape' && showAddRoute && !nestedOpen) {
-			closeAddRoute();
-		}
-	}
-
-	/** Move keyboard focus into the popover when it opens. */
-	function focusOnOpen(node: HTMLElement) {
-		node.focus();
+	/** Show a successful upload on the map right away, zoomed to it. */
+	function addToMap(gpx: string) {
+		session.addMyRoute(gpx);
 	}
 
 	onMount(() => {
+		cardOpen = window.matchMedia('(min-width: 1024px)').matches;
 		lazyMap = import('$lib/components/map/index.svelte');
+		session.loadPublic();
 	});
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<main class="relative h-dvh w-screen overflow-hidden bg-black">
+	{#if lazyMap}
+		{#await lazyMap then { default: Map }}
+			<!-- isolate: keeps the map's z-indexes (500-3000) from covering body-level portals -->
+			<div in:fade={{ duration: 1200 }} class="absolute inset-0 isolate">
+				<Map
+					routes={session.routes}
+					focus={session.focus}
+					settled={session.publicStatus !== 'loading'}
+				/>
 
-<main class="relative flex h-dvh w-screen overflow-hidden">
-	<enhanced:img
-		class="absolute hidden h-full w-full object-cover lg:block"
-		src={harlowContour ?? ''}
-		alt="dark themed contour map of harlow lake recreation area in marquette, michigan"
-	/>
-	<enhanced:img
-		class="absolute h-full w-full object-cover lg:hidden"
-		src={harlowContourMobile ?? ''}
-		alt="dark themed contour map of harlow lake recreation area in marquette, michigan"
-	/>
-	{#if view === 'map'}
-		{#if lazyMap}
-			{#await lazyMap then { default: Map }}
-				<!-- isolate: keeps the map's z-indexes (500-4000) from covering body-level portals like the instructions sheet -->
-				<div in:fade={{ duration: 2000, delay: 1000 }} class="absolute inset-0 isolate">
-					<Map {routes} {focus} settled={publicStatus !== 'loading'} />
-
-					<!-- Route loading status -->
-					<div
-						class="pointer-events-none absolute top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-[3000] -translate-x-1/2"
-						aria-live="polite"
-					>
-						{#if showStatus && publicStatus === 'loading'}
-							<p class="map-status" transition:fade>
-								<span class="loader" aria-hidden="true"></span>
-								{progress && progress.total > 0
-									? `Loading routes… ${progress.loaded + progress.failed} of ${progress.total}`
-									: 'Loading routes…'}
-							</p>
-						{:else if showStatus && publicStatus === 'done' && progress}
-							<p class="map-status" transition:fade>
-								{progress.total === 0
-									? 'No shared routes yet. Yours could be the first.'
-									: `Showing ${progress.loaded} ${progress.loaded === 1 ? 'route' : 'routes'}${progress.truncated ? ' (the most recent)' : ''}`}
-							</p>
-						{:else if publicStatus === 'error'}
-							<p class="map-status" transition:fade>Couldn't load shared routes right now.</p>
-						{/if}
-					</div>
-
-					<!-- Map actions. Bottom-left keeps clear of zoom, theme picker and attribution. -->
-					<div
-						in:fade={{ duration: 1000, delay: focus === null ? 1500 : 6000 }}
-						class="absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-4 z-[3000] flex gap-2"
-					>
-						<button type="button" onclick={backToUpload} class="map-action">
-							<svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-								<path
-									fill-rule="evenodd"
-									d="M17 10a.75.75 0 0 1-.75.75H5.612l4.158 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.612 9.25H16.25A.75.75 0 0 1 17 10Z"
-									clip-rule="evenodd"
-								/>
-							</svg>
-							Back
-						</button>
-						<button
-							type="button"
-							bind:this={addRouteButton}
-							onclick={() => (showAddRoute = true)}
-							aria-expanded={showAddRoute}
-							aria-controls="add-route-panel"
-							class="map-action"
-						>
-							<svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-								<path
-									d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"
-								/>
-							</svg>
-							Add a route
-						</button>
-					</div>
-
-					{#if showAddRoute}
-						<!-- Click-away backdrop -->
-						<button
-							type="button"
-							class="absolute inset-0 z-[3500] cursor-default bg-black/40"
-							aria-label="Close add a route"
-							tabindex="-1"
-							onclick={closeAddRoute}
-							transition:fade={{ duration: 150 }}
-						></button>
-						<div
-							id="add-route-panel"
-							role="dialog"
-							aria-modal="true"
-							aria-label="Add a route"
-							tabindex="-1"
-							use:focusOnOpen
-							class="absolute inset-x-2 bottom-[max(5rem,calc(env(safe-area-inset-bottom)+4rem))] z-[4000] max-h-[calc(100dvh-7rem)] overflow-y-auto sm:right-auto sm:left-4 sm:w-[28rem]"
-							transition:fly={{ y: 12, duration: 200 }}
-						>
-							<Form
-								data={form}
-								instructionsS3Objs={instructionsImgObjs}
-								title="Add a Route"
-								onClose={closeAddRoute}
-								delayedSetGpxString={delayedAddMyRoute}
-								setGpxString={addMyRoute}
-							/>
-						</div>
+				<!-- Route loading status -->
+				<div
+					class="pointer-events-none absolute top-[max(1rem,env(safe-area-inset-top))] left-1/2 z-[3000] -translate-x-1/2"
+					aria-live="polite"
+				>
+					{#if session.showStatus && session.publicStatus === 'loading'}
+						<p class="map-status" transition:fade>
+							<span class="loader" aria-hidden="true"></span>
+							{session.progress && session.progress.total > 0
+								? `Loading routes… ${session.progress.loaded + session.progress.failed} of ${session.progress.total}`
+								: 'Loading routes…'}
+						</p>
+					{:else if session.showStatus && session.publicStatus === 'done' && session.progress}
+						<p class="map-status" transition:fade>
+							{session.progress.total === 0
+								? 'No shared routes yet. Yours could be the first.'
+								: `Showing ${session.progress.loaded} ${session.progress.loaded === 1 ? 'route' : 'routes'}${session.progress.truncated ? ' (the most recent)' : ''}`}
+						</p>
+					{:else if session.publicStatus === 'error'}
+						<p class="map-status" transition:fade>Couldn't load shared routes right now.</p>
 					{/if}
 				</div>
-			{/await}
-		{/if}
-	{:else}
-		<!-- relative z-10: without it, the absolutely positioned background images paint over the button -->
+			</div>
+		{/await}
+	{/if}
+
+	<!-- Upload card. Bottom-left keeps clear of zoom, theme picker and attribution.
+	     z-10 (not higher) so the instructions sheet, portalled to <body> at z-50, opens above it. -->
+	<section
+		in:fade={{ duration: 800, delay: 1500 }}
+		class="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-2 z-10 sm:left-4"
+		aria-label="Share your ride"
+	>
+		<!-- Hidden rather than removed, so closing it doesn't lose a file in progress -->
 		<div
-			class="relative z-10 mx-2 flex h-full w-full flex-col items-center justify-center gap-4 lg:m-auto lg:h-min lg:max-w-[500px]"
+			id="upload-card"
+			class:hidden={!cardOpen}
+			class="max-h-[calc(100dvh-6rem)] {previewing
+				? 'w-[min(52rem,calc(100vw-1rem))]'
+				: 'w-[min(22rem,calc(100vw-1rem))]'} overflow-y-auto rounded-lg"
 		>
 			<Form
-				data={form}
-				instructionsS3Objs={instructionsImgObjs}
-				delayedSetGpxString={delayedAddMyRoute}
-				setGpxString={addMyRoute}
+				data={data.form}
+				instructionsS3Objs={data.instructionsImgObjs}
+				title="Share your ride"
+				class="max-w-none bg-black/80 p-4"
+				mapLoadingMessage={false}
+				onPreviewChange={(showing) => (previewing = showing)}
+				delayedSetGpxString={addToMap}
+				setGpxString={addToMap}
 			/>
-			<button type="button" onclick={openMap} class="map-action">
+		</div>
+		{#if cardOpen}
+			<button
+				type="button"
+				class="map-action mt-2"
+				aria-controls="upload-card"
+				aria-expanded="true"
+				onclick={() => (cardOpen = false)}
+			>
+				Hide
+			</button>
+		{:else}
+			<button
+				type="button"
+				class="map-action"
+				aria-controls="upload-card"
+				aria-expanded="false"
+				onclick={() => (cardOpen = true)}
+			>
 				<svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
 					<path
-						fill-rule="evenodd"
-						d="M8.157 2.176a1.5 1.5 0 0 0-1.147 0l-4.084 1.69A1.5 1.5 0 0 0 2 5.25v10.877a1.5 1.5 0 0 0 2.074 1.386l3.51-1.452 4.26 1.762a1.5 1.5 0 0 0 1.146 0l4.083-1.69A1.5 1.5 0 0 0 18 14.75V3.872a1.5 1.5 0 0 0-2.073-1.386l-3.51 1.452-4.26-1.762ZM7.58 5a.75.75 0 0 1 .75.75v6.5a.75.75 0 0 1-1.5 0v-6.5A.75.75 0 0 1 7.58 5Zm5.59 2.75a.75.75 0 0 0-1.5 0v6.5a.75.75 0 0 0 1.5 0v-6.5Z"
-						clip-rule="evenodd"
+						d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"
 					/>
 				</svg>
-				{routes.length > 0 ? 'Back to the route map' : 'Explore the route map'}
+				Share your ride
 			</button>
-		</div>
-	{/if}
+		{/if}
+	</section>
 </main>
 
 <style>
@@ -254,10 +128,11 @@
 		border-radius: 0.5rem;
 		border: 1px solid rgb(154 52 18 / 0.6);
 		background: rgba(30, 30, 30, 0.95);
+		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 		padding: 0.5rem 0.875rem;
 		font-size: 0.875rem;
+		font-weight: 500;
 		color: #fff;
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 		transition: background 0.2s;
 	}
 	.map-action:hover {
