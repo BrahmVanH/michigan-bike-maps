@@ -1,248 +1,137 @@
 <script lang="ts">
-	import { mapThemeOptions, MapThemeOptions } from '@/config/map';
+	/**
+	 * Map theme and route colour picker, shown in the page's bottom-left
+	 * control stack. It only records choices in themePrefs; whichever map is
+	 * showing watches themePrefs and redraws itself.
+	 */
+	import {
+		MapThemeOptions,
+		RouteThemeOptions,
+		mapThemeLabels,
+		matchingRouteTheme,
+		routeThemeLabels
+	} from '@/config/map';
+	import { getColorFromElevation } from '@/utils/routeColor';
+	import { themePrefs } from '#lib/themePrefs.svelte.ts';
 
-	import { onMount } from 'svelte';
-	import Label from '../ui/label/label.svelte';
+	let { class: className = '' }: { class?: string } = $props();
 
-	interface Props {
-		selectedTheme: MapThemeOptions;
-		setSelectedTheme: (arg0: MapThemeOptions) => void;
-		setMapTheme: (style: MapThemeOptions) => void;
-		setGpxRouteStyle: (theme: MapThemeOptions) => void;
+	const mapThemes = Object.values(MapThemeOptions);
+	const routeThemes = Object.values(RouteThemeOptions);
+
+	/** A small preview of a route colour ramp, low elevation on the left. */
+	function swatch(theme: RouteThemeOptions) {
+		const stops = [0, 0.25, 0.5, 0.75, 1].map((x) => getColorFromElevation(x, theme));
+		return `linear-gradient(to right, ${stops.join(', ')})`;
 	}
-
-	let {
-		selectedTheme = $bindable(),
-		setSelectedTheme,
-		setMapTheme,
-		setGpxRouteStyle
-	}: Props = $props();
-
-	function handleThemeSelect(e: MouseEvent, key: MapThemeOptions) {
-		e.preventDefault();
-		setSelectedTheme(key as MapThemeOptions);
-		setMapTheme(key as MapThemeOptions);
-		setGpxRouteStyle(key as MapThemeOptions);
-	}
-
-	onMount(() => {
-		const themeSelectorEl = document.querySelector('.theme-selector');
-
-		themeSelectorEl?.classList.add('active');
-		setTimeout(() => {}, 9000);
-	});
 </script>
 
-<div class="theme-selector hidden lg:flex">
-	<Label>Theme:</Label>
-	{#each Object.keys(mapThemeOptions) as key}
-		<button
-			class:selected={selectedTheme === key}
-			onclick={(e) => handleThemeSelect(e, key as MapThemeOptions)}
-		>
-			{key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase())}
-		</button>
-	{/each}
+<div class="theme-selector {className}">
+	<h2 class="text-2xl font-light text-orange-400">Theme</h2>
+
+	<div class="group" role="group" aria-labelledby="theme-map-label">
+		<h3 id="theme-map-label" class="group-label">Map</h3>
+		<div class="options">
+			{#each mapThemes as theme}
+				<button
+					type="button"
+					class:selected={themePrefs.mapTheme === theme}
+					aria-pressed={themePrefs.mapTheme === theme}
+					onclick={() => themePrefs.setMapTheme(theme)}
+				>
+					{mapThemeLabels[theme]}
+				</button>
+			{/each}
+		</div>
+	</div>
+
+	<div class="group" role="group" aria-labelledby="theme-route-label">
+		<h3 id="theme-route-label" class="group-label">Route colours</h3>
+		<div class="options">
+			<button
+				type="button"
+				class:selected={themePrefs.routeOverride === null}
+				aria-pressed={themePrefs.routeOverride === null}
+				title="Use the route colours that go with the map theme"
+				onclick={() => themePrefs.setRouteTheme(null)}
+			>
+				<span
+					class="swatch"
+					style:background={swatch(matchingRouteTheme[themePrefs.mapTheme])}
+					aria-hidden="true"
+				></span>
+				Match map
+			</button>
+			{#each routeThemes as theme}
+				<button
+					type="button"
+					class:selected={themePrefs.routeOverride === theme}
+					aria-pressed={themePrefs.routeOverride === theme}
+					onclick={() => themePrefs.setRouteTheme(theme)}
+				>
+					<span class="swatch" style:background={swatch(theme)} aria-hidden="true"></span>
+					{routeThemeLabels[theme]}
+				</button>
+			{/each}
+		</div>
+	</div>
 </div>
-
-<!-- <div class="theme-select lg:hidden">
-	<Select type="single" name="mapTheme" value={selectedTheme}>
-		<Trigger class="z-[2147483647]">
-			{triggerContent}
-		</Trigger>
-		<Content class="theme-select-content">
-			<Group>
-				<Label>Map Theme</Label>
-				{#each Object.keys(mapThemeOptions) as key}
-					<Item
-						value={key}
-						label={key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase())}
-					>
-						{key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase())}
-					</Item>
-				{/each}
-			</Group>
-		</Content>
-	</Select>
-</div> -->
-
-<!-- Mobile Drawer for map style selection, cant use until i figure out how to fix map render focus thing -->
-<!-- <div class="lg:hidden">
-	<Drawer>
-		<DrawerTrigger>
-			<button class="drawer-trigger-btn" aria-label="Select Map Theme"> Map Theme </button>
-		</DrawerTrigger>
-		<DrawerContent>
-			<div class="drawer-content">
-				<h2 class="drawer-title">Select Map Theme</h2>
-				<RadioGroup value={selectedTheme}>
-					{#each Object.keys(mapThemeOptions) as key}
-						<div class="theme-radio-item">
-							<RadioItem value={key} id={'drawer-radio-' + key} />
-							<Label>
-								{key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase())}
-							</Label>
-						</div>
-					{/each}
-				</RadioGroup>
-			</div>
-		</DrawerContent>
-	</Drawer>
-</div> -->
 
 <style>
 	.theme-selector {
-		position: absolute;
-		top: 24px;
-		right: 24px;
-		z-index: 3000;
-		opacity: 0;
-		background: rgba(30, 30, 30, 0.95);
-		border-radius: 8px;
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-		padding: 12px 18px;
-		height: min-content;
-		width: min-content;
-		align-items: center;
-		gap: 10px;
-		font-family: inherit;
-		color: #fff;
-		transition: opacity 1s ease-in-out;
-	}
-
-	:global(.theme-selector.active) {
-		opacity: 1 !important;
-	}
-	.theme-selector :global(label) {
-		font-weight: bold;
-		margin-right: 8px;
-		color: rgb(251, 146, 60);
-		letter-spacing: 1px;
-	}
-	.theme-selector button {
-		color: #fff;
-		border: none;
-		text-wrap: nowrap;
-		border-radius: 4px;
-		padding: 6px 14px;
-		cursor: pointer;
-		font-size: 0.75rem;
-		transition:
-			background 0.2s,
-			color 0.2s;
-	}
-	.theme-selector button.selected,
-	.theme-selector button:hover {
-		background: rgba(154, 52, 18, 0.6);
-		color: #fff;
-	}
-
-	/* Drawer trigger button styling */
-	.drawer-trigger-btn {
-		position: absolute;
-		top: 24px;
-		right: 24px;
-		z-index: 2147483647;
-		background: rgba(30, 30, 30, 0.95);
-		color: rgb(251, 146, 60);
-		font-weight: bold;
-		border: none;
-		border-radius: 8px;
-		padding: 12px 18px;
-		font-size: 1rem;
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-		cursor: pointer;
-		letter-spacing: 1px;
-	}
-
-	.drawer-content {
-		padding: 24px 16px;
-		background: rgba(30, 30, 30, 0.98);
-		border-radius: 16px;
-		color: #fff;
 		display: flex;
 		flex-direction: column;
-		gap: 18px;
-		align-items: flex-start;
+		gap: 1rem;
+		color: #fff;
 	}
-
-	.drawer-title {
-		font-size: 1.2rem;
-		font-weight: bold;
-		color: rgb(251, 146, 60);
-		margin-bottom: 8px;
-		letter-spacing: 1px;
-	}
-
-	.theme-radio-item {
+	.group {
 		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 8px 0;
+		flex-direction: column;
+		gap: 0.5rem;
 	}
-
-	.theme-radio-item label {
-		font-weight: 600;
-		color: rgb(251, 146, 60);
-		letter-spacing: 1px;
-		font-size: 1rem;
-		cursor: pointer;
-		padding: 0 4px;
-	}
-
-	.theme-radio-item input[type='radio'] {
-		accent-color: rgb(251, 146, 60);
-		width: 22px;
-		height: 22px;
-		margin-right: 2px;
-		border: 2px solid rgb(251, 146, 60);
-		background: #222;
-	}
-
-	/* :global(.theme-select .ui-select__trigger) {
-		color: #fff;
-		background: none;
-		border: none;
-		border-radius: 4px;
-		padding: 6px 14px;
-		font-size: 0.75rem;
-		cursor: pointer;
-		transition:
-			background 0.2s,
-			color 0.2s;
-	}
-	:global(.theme-select .ui-select__trigger:hover),
-	:global(.theme-select .ui-select__trigger[aria-expanded='true']) {
-		background: rgba(154, 52, 18, 0.6);
-		color: #fff;
-	}
-	:global(.theme-select .ui-select__content) {
-		background: rgba(30, 30, 30, 0.98);
-		border-radius: 8px;
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-		color: #fff;
-		font-size: 0.75rem;
-		padding: 8px 0;
-	}
-	:global(.theme-select .ui-select__item) {
-		color: #fff;
-		padding: 6px 14px;
-		border-radius: 4px;
-		cursor: pointer;
-		transition:
-			background 0.2s,
-			color 0.2s;
-	}
-	:global(.theme-select .ui-select__item[aria-selected='true']),
-	:global(.theme-select .ui-select__item:hover) {
-		background: rgba(154, 52, 18, 0.6);
-		color: #fff;
-	}
-	:global(.theme-select .ui-select__label) {
+	.group-label {
+		font-size: 0.875rem;
 		font-weight: bold;
 		color: rgb(251, 146, 60);
 		letter-spacing: 1px;
-		margin-bottom: 4px;
-		padding-left: 14px;
-	} */
+	}
+	.options {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
+	}
+	.options button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: #fff;
+		border: 1px solid rgb(154 52 18 / 0.35);
+		text-wrap: nowrap;
+		border-radius: 4px;
+		padding: 6px 12px;
+		cursor: pointer;
+		font-size: 0.75rem;
+		transition:
+			background 0.2s,
+			border-color 0.2s;
+	}
+	.options button.selected {
+		background: rgba(154, 52, 18, 0.6);
+		border-color: rgb(154 52 18 / 0.9);
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.options button:hover {
+			background: rgba(154, 52, 18, 0.6);
+		}
+	}
+	.options button:focus-visible {
+		outline: 2px solid rgb(251 146 60);
+		outline-offset: 2px;
+	}
+	.swatch {
+		width: 18px;
+		height: 6px;
+		border-radius: 3px;
+		flex: none;
+	}
 </style>

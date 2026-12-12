@@ -1,22 +1,81 @@
-import { MapStyle } from '@maptiler/client';
-import { LatLng } from 'leaflet';
+import { MapStyle, type MapStyleVariant } from '@maptiler/client';
 
-export const initialMapCenter = new LatLng(46.623198, -87.4908);
+/** Plain object (not a Leaflet LatLng) so this module stays renderer-neutral. */
+export interface LatLngLiteral {
+	lat: number;
+	lng: number;
+}
 
+export const initialMapCenter: LatLngLiteral = { lat: 46.623198, lng: -87.4908 };
+
+/** Route stroke width in CSS pixels, shared by the Leaflet and MapLibre maps. */
+export const ROUTE_LINE_WIDTH = 3.5;
+
+/**
+ * Base map themes. The string values are saved in the visitor's browser
+ * (see themePrefs.svelte.ts), so rename keys only with a migration there.
+ */
 export enum MapThemeOptions {
-	default = 'default',
+	topoDark = 'topoDark',
+	standard = 'standard',
 	aquarelleDark = 'aquarelleDark',
 	voyagerDark = 'voyagerDark',
 	winterDark = 'winterDark',
 	streetsNight = 'streetsNight'
 }
 
-export const mapThemeOptions = {
-	default: null,
+export const DEFAULT_MAP_THEME = MapThemeOptions.topoDark;
+
+/** MapTiler style per theme. Topo Dark is OpenTopoMap rasters, drawn by each renderer itself. */
+export const mapThemeOptions: Record<MapThemeOptions, MapStyleVariant | null> = {
+	topoDark: null,
+	standard: MapStyle.STREETS.DEFAULT,
 	aquarelleDark: MapStyle.AQUARELLE.DARK,
 	voyagerDark: MapStyle.VOYAGER.DARK,
 	winterDark: MapStyle.WINTER.DARK,
 	streetsNight: MapStyle.STREETS.NIGHT
+};
+
+export const mapThemeLabels: Record<MapThemeOptions, string> = {
+	topoDark: 'Topo Dark',
+	standard: 'Standard',
+	aquarelleDark: 'Aquarelle Dark',
+	voyagerDark: 'Voyager Dark',
+	winterDark: 'Winter Dark',
+	streetsNight: 'Streets Night'
+};
+
+/** Light base maps, where the map controls need dark text instead of white. */
+export const lightMapThemes: ReadonlySet<MapThemeOptions> = new Set([MapThemeOptions.standard]);
+
+/** Route colour ramps, chosen independently of the base map. Values are saved like map themes. */
+export enum RouteThemeOptions {
+	ember = 'ember',
+	flame = 'flame',
+	aquarelle = 'aquarelle',
+	nebula = 'nebula',
+	frost = 'frost',
+	midnight = 'midnight'
+}
+
+export const routeThemeLabels: Record<RouteThemeOptions, string> = {
+	ember: 'Ember',
+	flame: 'Flame',
+	aquarelle: 'Aquarelle',
+	nebula: 'Nebula',
+	frost: 'Frost',
+	midnight: 'Midnight'
+};
+
+/** The route colours each base map uses unless the visitor picks others. */
+export const matchingRouteTheme: Record<MapThemeOptions, RouteThemeOptions> = {
+	topoDark: RouteThemeOptions.ember,
+	// Ember's pale tan top end washes out on a light map; Flame stays dark to bright orange
+	standard: RouteThemeOptions.flame,
+	aquarelleDark: RouteThemeOptions.aquarelle,
+	voyagerDark: RouteThemeOptions.nebula,
+	winterDark: RouteThemeOptions.frost,
+	streetsNight: RouteThemeOptions.midnight
 };
 
 export function buildOpenTopoApiUrl({
@@ -39,7 +98,7 @@ export function buildOpenTopoApiUrl({
 	return `https://portal.opentopography.org/API/usgsdem?datasetName=${encodeURIComponent(datasetName)}&south=${south}&north=${north}&west=${west}&east=${east}&outputFormat=${encodeURIComponent(outputFormat)}&API_Key=${encodeURIComponent(apiKey)}`;
 }
 
-export function getBoundingBoxParams(pointA: LatLng, pointB: LatLng) {
+export function getBoundingBoxParams(pointA: LatLngLiteral, pointB: LatLngLiteral) {
 	const south = Math.min(pointA.lat, pointB.lat);
 	const north = Math.max(pointA.lat, pointB.lat);
 	const west = Math.min(pointA.lng, pointB.lng);

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import {
 		canvas as createCanvas,
 		map as mapConstructor,
@@ -10,33 +10,28 @@
 		FeatureGroup
 	} from 'leaflet';
 
-	import { MapStyleVariant } from '@maptiler/client';
-
 	import { createGpxRouteGroup, getGpxRouteAndCenterFromString } from '#lib/utils/geojson.ts';
 
-	import { initialMapCenter, mapThemeOptions, MapThemeOptions } from '@/config/map';
-	import ThemeSelector from './ThemeSelector.svelte';
+	import {
+		initialMapCenter,
+		lightMapThemes,
+		mapThemeOptions,
+		MapThemeOptions,
+		RouteThemeOptions
+	} from '@/config/map';
+	import { themePrefs } from '#lib/themePrefs.svelte.ts';
 	import { createNewMapTilerLayer } from '@/utils/maptiler';
+	import type { RouteMapProps } from './types';
 
-	/**
-	 * GPX strings to draw. Append-only: new entries are drawn as they arrive.
-	 * `focus` is the index of the route to fly to (the visitor's own upload);
-	 * with no focus the map fits all routes.
-	 */
-	let {
-		routes,
-		focus = null,
-		settled = true
-	}: {
-		routes: string[];
-		focus?: number | null;
-		/** False while routes are still downloading; fit-all waits for true. */
-		settled?: boolean;
-	} = $props();
+	// Props are documented on RouteMapProps. `onfail` is accepted and ignored:
+	// it's how the MapLibre map asks the page to swap in this one.
+	let { routes, focus = null, settled = true }: RouteMapProps = $props();
 
 	let map: Map;
 	let mapElement: HTMLElement;
-	let selectedTheme = $state(MapThemeOptions.default);
+	// Themes currently on the map; the effects below apply changes from themePrefs
+	let shownMapTheme: MapThemeOptions = untrack(() => themePrefs.mapTheme);
+	let routeTheme: RouteThemeOptions = untrack(() => themePrefs.routeTheme);
 	let currentMaptilerLayer: LayerL | null = null;
 	let routeLayers: FeatureGroup<any>[] = []; // index matches `routes`
 	let drawnCount = 0; // routes claimed for drawing (set before the async work)
@@ -75,9 +70,23 @@
 		if (introDone) drawPending();
 	});
 
-	function setSelectedTheme(themeName: MapThemeOptions) {
-		selectedTheme = themeName;
-	}
+	// Follow the theme selector (and the choices saved from a past visit)
+	$effect(() => {
+		const theme = themePrefs.mapTheme;
+		untrack(() => {
+			if (!map || theme === shownMapTheme) return;
+			shownMapTheme = theme;
+			setMapTheme(theme);
+		});
+	});
+	$effect(() => {
+		const theme = themePrefs.routeTheme;
+		untrack(() => {
+			if (!map || theme === routeTheme) return;
+			routeTheme = theme;
+			setGpxRouteStyle();
+		});
+	});
 
 	async function drawPending() {
 		if (drawing) return;
@@ -116,7 +125,7 @@
 	async function drawRoute(index: number, fadeIn: boolean) {
 		try {
 			const { routeFeature } = await getGpxRouteAndCenterFromString(routes[index]);
-			const group = createGpxRouteGroup(routeFeature, fadeIn, selectedTheme);
+			const group = createGpxRouteGroup(routeFeature, fadeIn, routeTheme);
 			group.addTo(map);
 			routeLayers[index] = group;
 		} catch (err) {
@@ -129,11 +138,12 @@
 			map.removeLayer(currentMaptilerLayer);
 			currentMaptilerLayer = null;
 		}
-		if (theme === 'default') {
+		const maptilerStyle = mapThemeOptions[theme];
+		// Topo Dark has no MapTiler style; it is OpenTopoMap rasters
+		if (!maptilerStyle) {
 			setMapToDefault(map);
 			return;
 		}
-		const maptilerStyle = mapThemeOptions[theme as keyof typeof mapThemeOptions] as MapStyleVariant;
 
 		const layer = createNewMapTilerLayer(maptilerStyle);
 
@@ -148,7 +158,7 @@
 			maxZoom: 20,
 
 			attribution:
-				'Map data: Ac OpenStreetMap contributors, SRTM | Map style: Ac OpenTopoMap (CC-BY-SA)',
+				'Map data: © OpenStreetMap contributors, SRTM | Map style: © OpenTopoMap (CC-BY-SA)',
 			className: 'leaflet-tile-container'
 		});
 
@@ -156,7 +166,7 @@
 		currentMaptilerLayer = topoLayer;
 	}
 
-	/** Redraws every route in the newly selected theme's colours, without moving the map. */
+	/** Redraws every route in the current route colours, without moving the map. */
 	async function setGpxRouteStyle() {
 		routeLayers.forEach((layer) => layer && map.removeLayer(layer));
 		routeLayers = [];
@@ -169,9 +179,9 @@
 		try {
 			map = mapConstructor(mapElement, {
 				renderer: createCanvas({ padding: 0.5 })
-			}).setView(initialMapCenter, 17);
+			}).setView([initialMapCenter.lat, initialMapCenter.lng], 17);
 
-			setMapTheme(selectedTheme);
+			setMapTheme(shownMapTheme);
 		} catch (err) {
 			console.error('Could not create map', err);
 		}
@@ -182,9 +192,8 @@
 	}
 </script>
 
-<div class="map-shell">
+<div class="map-shell" class:light={lightMapThemes.has(themePrefs.mapTheme)}>
 	<div bind:this={mapElement} class="map"></div>
-	<ThemeSelector {selectedTheme} {setSelectedTheme} {setMapTheme} {setGpxRouteStyle} />
 </div>
 
 <svelte:window on:resize={resizeMap} />
@@ -249,5 +258,11 @@
 	:global(.leaflet-control-attribution.active) {
 		opacity: 1 !important;
 		transform: none;
+	}
+
+	/* White text disappears on a light base map */
+	.map-shell.light :global(.leaflet-control-attribution) {
+		background-color: rgba(255, 255, 255, 0.6) !important;
+		color: #333 !important;
 	}
 </style>

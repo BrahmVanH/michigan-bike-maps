@@ -41,11 +41,54 @@ directly from S3. The list is cached for 5 minutes per server instance and on
 Netlify's CDN, so a new upload can take up to 5 minutes to appear for other
 visitors.
 
+### Map renderers
+
+The main map has two renderers with the same props and look: a MapLibre GL
+map (`src/lib/components/map/MapLibreMap.svelte`, WebGL2 on the GPU) and the
+original Leaflet map (`src/lib/components/map/index.svelte`, 2D canvas). The
+home page picks one when it loads (`src/lib/utils/mapRenderer.ts`):
+
+1. `?map=leaflet` or `?map=maplibre` in the URL forces that renderer. Use it
+   for testing and support.
+2. If MapLibre already failed in this tab, the session-storage key
+   `mbm:maplibre-failed` is `1` and the page uses Leaflet.
+3. Otherwise the page asks for a WebGL2 context with
+   `failIfMajorPerformanceCaveat`. If it gets one, it uses MapLibre. If not
+   (no WebGL2, or software rendering only), it uses Leaflet.
+
+If the MapLibre map can't start, or loses its WebGL context and doesn't get
+it back within 3 seconds, the page records the failure in session storage and
+switches to Leaflet, which redraws every route. If the MapLibre code itself
+won't download, the page uses Leaflet for that visit without recording a
+failure.
+
+WebGPU isn't used. MapLibre GL JS (6.22) only has a WebGL2 backend so far.
+
+Slow GPUs (`src/lib/utils/mapPerformance.ts`): devices that report 2 GB of
+memory or less, 2 CPU cores or fewer, or Data Saver start MapLibre at pixel
+ratio 1. For the first minute after load the map times its frames. If they're
+slow (typical frame over 34 ms) at a higher pixel ratio, it drops to ratio 1.
+If they're very slow (over 55 ms) at ratio 1, the page switches to Leaflet and
+remembers that for the tab, like any other MapLibre failure. `?perf=reduced`
+starts at ratio 1. In dev, `?perf=slow` pretends frames take 5x as long, so
+you can watch both steps in the dev-only renderer badge (top right).
+
+### Map and route themes
+
+Themes live in `src/lib/config/map.ts`. The base map (Topo Dark, Standard,
+or one of the MapTiler styles) and the route colours are chosen separately.
+Route colours follow the base map (`matchingRouteTheme`) until the visitor
+picks some in the theme card's route row (the "Map theme" button in the
+bottom-left control stack). That pick
+sticks until they choose "Match map" again. Both choices are saved in
+localStorage under `mbm:theme` (`src/lib/themePrefs.svelte.ts`). Route width
+is `ROUTE_LINE_WIDTH` in the same config file, shared by both renderers.
+
 ## Tech
 
-SvelteKit 2 (Svelte 5), Tailwind 4, Leaflet with OpenTopoMap and MapTiler
-tiles, Rust compiled to WebAssembly with wasm-pack, AWS S3 and DynamoDB,
-hosted on Netlify.
+SvelteKit 3 (Svelte 5), Tailwind 4, MapLibre GL or Leaflet with OpenTopoMap
+and MapTiler tiles, Rust compiled to WebAssembly with wasm-pack, AWS S3 and
+DynamoDB, hosted on Netlify.
 
 ## Running locally
 

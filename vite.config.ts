@@ -61,6 +61,10 @@ const kit = sveltekit({
 				'https://api.simplesvg.com',
 				'https://*.opentopography.org',
 				'https://*.maptiler.com',
+				// MapLibre map: OpenTopoMap raster tiles. MapLibre downloads tiles with
+				// fetch and decodes them with createImageBitmap, so they need
+				// connect-src (Leaflet loads the same tiles as <img>, under img-src).
+				'https://*.tile.opentopomap.org',
 				// Public route files, fetched with presigned URLs (bucket is in us-east-2)
 				'https://*.s3.us-east-2.amazonaws.com'
 			],
