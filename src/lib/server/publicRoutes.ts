@@ -28,7 +28,10 @@ export interface ListedObject {
 
 export interface PublicRoutesDeps {
 	/** One page of ListObjectsV2 under `prefix`. */
-	list(prefix: string, continuationToken?: string): Promise<{ Contents?: ListedObject[]; NextContinuationToken?: string }>;
+	list(
+		prefix: string,
+		continuationToken?: string
+	): Promise<{ Contents?: ListedObject[]; NextContinuationToken?: string }>;
 	/** Presigned GET URL for `key`. */
 	sign(key: string, expiresIn: number): Promise<string>;
 }
@@ -59,7 +62,9 @@ export async function listPublicRoutes(deps: PublicRoutesDeps): Promise<PublicRo
 	} while (token && ++pages < MAX_LIST_PAGES);
 
 	const files = objects
-		.filter((o): o is ListedObject & { Key: string } => !!o.Key?.endsWith('.gpx.gz') && (o.Size ?? 0) > 0)
+		.filter(
+			(o): o is ListedObject & { Key: string } => !!o.Key?.endsWith('.gpx.gz') && (o.Size ?? 0) > 0
+		)
 		.sort((a, b) => (b.LastModified?.getTime() ?? 0) - (a.LastModified?.getTime() ?? 0));
 
 	const newest = files.slice(0, MAX_PUBLIC_ROUTES);

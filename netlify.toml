@@ -4,10 +4,10 @@
 
 # Rust version comes from rust-toolchain.toml (stable); build-netlify.sh installs it.
 [build.environment]
-  NODE_VERSION = "20"
+  NODE_VERSION = "22"
 
 # Content-Security-Policy is intentionally NOT set here. SvelteKit sends it
-# (with per-request nonces) from kit.csp in svelte.config.js. A second CSP
+# (with per-request nonces) from the csp option in vite.config.ts. A second CSP
 # header would be enforced alongside it and block the nonce'd inline scripts.
 [[headers]]
   for = "/*"

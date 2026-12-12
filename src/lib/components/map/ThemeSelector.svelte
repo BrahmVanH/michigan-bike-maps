@@ -18,8 +18,6 @@
 		setGpxRouteStyle
 	}: Props = $props();
 
-
-
 	function handleThemeSelect(e: MouseEvent, key: MapThemeOptions) {
 		e.preventDefault();
 		setSelectedTheme(key as MapThemeOptions);

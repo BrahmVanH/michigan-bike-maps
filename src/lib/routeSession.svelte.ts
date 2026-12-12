@@ -5,8 +5,8 @@
  * Browser-only state: every mutating function returns early on the server,
  * so nothing here is shared between requests during SSR.
  */
-import { browser } from '$app/environment';
-import { loadPublicRoutes, type PublicRoutesProgress } from '$lib/utils/publicRoutes';
+import { browser } from '$app/env';
+import { loadPublicRoutes, type PublicRoutesProgress } from '#lib/utils/publicRoutes.ts';
 
 class RouteSession {
 	/** Append-only, so indexes stay valid for `focus`. */

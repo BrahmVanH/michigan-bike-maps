@@ -11,7 +11,10 @@ function fakeDynamo() {
 			const input = cmd.input;
 			inputs.push(input);
 			const key = input.Key!.pk.S!;
-			const item = items.get(key) ?? { hits: 0, expiresAt: Number(input.ExpressionAttributeValues![':exp'].N) };
+			const item = items.get(key) ?? {
+				hits: 0,
+				expiresAt: Number(input.ExpressionAttributeValues![':exp'].N)
+			};
 			item.hits += Number(input.ExpressionAttributeValues![':one'].N);
 			items.set(key, item);
 			return { Attributes: { hits: { N: String(item.hits) } } };
@@ -62,9 +65,13 @@ describe('DynamoRateLimiterStore', () => {
 
 		const input = db.inputs[0];
 		expect(input.TableName).toBe('mbm-rate-limits');
-		expect(input.UpdateExpression).toBe('ADD hits :one SET expiresAt = if_not_exists(expiresAt, :exp)');
+		expect(input.UpdateExpression).toBe(
+			'ADD hits :one SET expiresAt = if_not_exists(expiresAt, :exp)'
+		);
 		expect(input.ReturnValues).toBe('UPDATED_NEW');
-		expect(Number(input.ExpressionAttributeValues![':exp'].N)).toBe(Date.parse('2025-06-01T12:01:00Z') / 1000 + 300);
+		expect(Number(input.ExpressionAttributeValues![':exp'].N)).toBe(
+			Date.parse('2025-06-01T12:01:00Z') / 1000 + 300
+		);
 	});
 
 	it('never puts anything but the hash and window in the key', async () => {
@@ -75,11 +82,17 @@ describe('DynamoRateLimiterStore', () => {
 
 	it('throws if DynamoDB returns no count, so the caller can fail closed', async () => {
 		const client = { send: vi.fn(async () => ({})) } as unknown as DynamoDBClient;
-		await expect(new DynamoRateLimiterStore(client, 'tbl').add('0aaa', 60_000)).rejects.toThrow(/no hit count/);
+		await expect(new DynamoRateLimiterStore(client, 'tbl').add('0aaa', 60_000)).rejects.toThrow(
+			/no hit count/
+		);
 	});
 
 	it('propagates DynamoDB errors', async () => {
-		const client = { send: vi.fn(async () => Promise.reject(new Error('AccessDenied'))) } as unknown as DynamoDBClient;
-		await expect(new DynamoRateLimiterStore(client, 'tbl').add('0aaa', 60_000)).rejects.toThrow('AccessDenied');
+		const client = {
+			send: vi.fn(async () => Promise.reject(new Error('AccessDenied')))
+		} as unknown as DynamoDBClient;
+		await expect(new DynamoRateLimiterStore(client, 'tbl').add('0aaa', 60_000)).rejects.toThrow(
+			'AccessDenied'
+		);
 	});
 });

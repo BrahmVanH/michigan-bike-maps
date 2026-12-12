@@ -14,7 +14,7 @@
 	 */
 
 	import { page } from '$app/state'; // Import current page data from SvelteKit
-	import { metatag } from '$lib/config/seo'; // Import centralized SEO configuration
+	import { metatag } from '#lib/config/seo.ts'; // Import centralized SEO configuration
 
 	// Destructure the SEO configuration for easier access
 	const {

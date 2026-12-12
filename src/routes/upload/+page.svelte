@@ -2,9 +2,9 @@
 	import type { PageData } from './$types';
 	import { goto } from '$app/navigation';
 	import Form from '@/components/Form/index.svelte';
-	import harlowContour from '$lib/images/harlow-area-contour-2-01.jpg';
-	import harlowContourMobile from '$lib/images/harlow-area-contour-mobile-01.jpg';
-	import { routeSession as session } from '$lib/routeSession.svelte';
+	import harlowContour from '#lib/images/harlow-area-contour-2-01.jpg';
+	import harlowContourMobile from '#lib/images/harlow-area-contour-mobile-01.jpg';
+	import { routeSession as session } from '#lib/routeSession.svelte.ts';
 
 	let { data }: { data: PageData } = $props();
 	const { form, instructionsImgObjs } = data;

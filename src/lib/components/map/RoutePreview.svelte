@@ -37,7 +37,11 @@
 			const L = await import('leaflet');
 			if (cancelled) return;
 
-			map = L.map(container, { attributionControl: true, zoomControl: true, scrollWheelZoom: false });
+			map = L.map(container, {
+				attributionControl: true,
+				zoomControl: true,
+				scrollWheelZoom: false
+			});
 			L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
 				maxZoom: 17,
 				attribution: '© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)',
@@ -49,7 +53,9 @@
 				removedStart: L.polyline([], removed).addTo(map),
 				removedEnd: L.polyline([], removed).addTo(map),
 				kept: L.polyline([], { color: '#f97316', weight: 4 }).addTo(map),
-				startDot: L.circleMarker([0, 0], { radius: 5, color: '#22c55e', fillOpacity: 1 }).addTo(map),
+				startDot: L.circleMarker([0, 0], { radius: 5, color: '#22c55e', fillOpacity: 1 }).addTo(
+					map
+				),
 				endDot: L.circleMarker([0, 0], { radius: 5, color: '#ef4444', fillOpacity: 1 }).addTo(map)
 			};
 

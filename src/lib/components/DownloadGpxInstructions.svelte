@@ -34,13 +34,11 @@
 			}
 		});
 
-
 		return r;
 	}
 
 	const { sources } = config;
 	const imgs = $derived(getS3ImgGroupsRecord(s3Imgs));
-
 </script>
 
 <Sheet>
@@ -54,26 +52,26 @@
 	</SheetTrigger>
 	<SheetContent
 		side="right"
-		class="flex flex-col justify-center border border-orange-700/30 bg-black/30 p-6 text-white shadow-xl backdrop-blur-sm overflow-y-scroll"
+		class="flex flex-col justify-center overflow-y-scroll border border-orange-700/30 bg-black/30 p-6 text-white shadow-xl backdrop-blur-sm"
 	>
 		<div class="flex h-full w-full flex-col">
 			<Accordion type="multiple">
 				{#each sources as source}
 					<AccordionItem value={source.id}>
-						<AccordionTrigger class="border border-white text-xl px-4 py-3">{source.title}</AccordionTrigger
+						<AccordionTrigger class="border border-white px-4 py-3 text-xl"
+							>{source.title}</AccordionTrigger
 						>
 						<AccordionContent>
 							<ol>
 								{#each source.downloadSteps as step, index}
 									<li class="flex flex-col space-y-8">
-										{#if imgs && imgs[source.id][index] }
+										{#if imgs && imgs[source.id][index]}
 											<FullScreenImgWrapper className="lg:max-w-[300px] w-full">
-
 												<img
-												class="lg:max-w-[600px] w-full lg:w-full"
-												src={imgs[source.id][index] ?? ""}
-												alt={`screenshot of current instruction step in ${source.id.split('-').join(' ')} setting`}
-											  loading="lazy"
+													class="w-full lg:w-full lg:max-w-[600px]"
+													src={imgs[source.id][index] ?? ''}
+													alt={`screenshot of current instruction step in ${source.id.split('-').join(' ')} setting`}
+													loading="lazy"
 												/>
 											</FullScreenImgWrapper>
 										{/if}

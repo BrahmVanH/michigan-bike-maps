@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { routeSession as session } from '$lib/routeSession.svelte';
+	import { routeSession as session } from '#lib/routeSession.svelte.ts';
 	import Form from '@/components/Form/index.svelte';
 	import type { PageData } from './$types';
 
@@ -23,7 +23,7 @@
 
 	onMount(() => {
 		cardOpen = window.matchMedia('(min-width: 1024px)').matches;
-		lazyMap = import('$lib/components/map/index.svelte');
+		lazyMap = import('#lib/components/map/index.svelte');
 		session.loadPublic();
 	});
 </script>

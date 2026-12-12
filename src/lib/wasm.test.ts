@@ -6,8 +6,8 @@
  * Uses the built package in static/wasm (`npm run wasm`).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { keptRange, maxTrimFor, unpackPreview, type PreviewPoint } from '$lib/utils/trim';
-import { prepareGpxForStorage } from '$lib/server/gpx';
+import { keptRange, maxTrimFor, unpackPreview, type PreviewPoint } from '#lib/utils/trim.ts';
+import { prepareGpxForStorage } from '#lib/server/gpx.ts';
 import { gpxXml, line, simpleRide } from '../test/fixtures';
 import { loadWasm, type GpxWasm } from '../test/wasm';
 
@@ -20,7 +20,10 @@ const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
 
 /** [lat, lon] pairs of every trkpt/rtept in document order. */
 function storedPoints(xml: string): [number, number][] {
-	return [...xml.matchAll(/<(?:trkpt|rtept) lat="([^"]+)" lon="([^"]+)"/g)].map((m) => [+m[1], +m[2]]);
+	return [...xml.matchAll(/<(?:trkpt|rtept) lat="([^"]+)" lon="([^"]+)"/g)].map((m) => [
+		+m[1],
+		+m[2]
+	]);
 }
 
 function expectedPoints(points: PreviewPoint[], range: [number, number]): [number, number][] {
@@ -49,7 +52,16 @@ describe('route_preview', () => {
 	});
 
 	it('measures distance in metres (111 m per 0.001 deg of latitude)', () => {
-		const xml = gpxXml({ tracks: [[[{ lat: 46, lon: -87 }, { lat: 46.001, lon: -87 }]]] });
+		const xml = gpxXml({
+			tracks: [
+				[
+					[
+						{ lat: 46, lon: -87 },
+						{ lat: 46.001, lon: -87 }
+					]
+				]
+			]
+		});
 		const [, second] = unpackPreview(wasm.route_preview(xml));
 		expect(second.dist).toBeCloseTo(111.2, 0);
 	});
@@ -71,7 +83,9 @@ describe('preview matches stored upload', () => {
 						expect(() => wasm.reduce_compress_gpx_trimmed(xml, start, end)).toThrow();
 						continue;
 					}
-					const stored = storedPoints(wasm.decompress_gpx(wasm.reduce_compress_gpx_trimmed(xml, start, end)));
+					const stored = storedPoints(
+						wasm.decompress_gpx(wasm.reduce_compress_gpx_trimmed(xml, start, end))
+					);
 					expect(stored, `trim ${start}/${end}`).toEqual(expectedPoints(points, range));
 					checked++;
 				}
@@ -97,7 +111,15 @@ describe('reduced output', () => {
 
 	it('strips names, times, metadata and extensions', () => {
 		const out = xml();
-		for (const banned of ['<time>', '<name>', '<metadata>', 'Morning Ride', 'extensions', 'hr>', 'StravaGPX']) {
+		for (const banned of [
+			'<time>',
+			'<name>',
+			'<metadata>',
+			'Morning Ride',
+			'extensions',
+			'hr>',
+			'StravaGPX'
+		]) {
 			expect(out).not.toContain(banned);
 		}
 		expect(out).toContain('creator="michiganbikemaps.com"');
@@ -117,7 +139,9 @@ describe('reduced output', () => {
 	});
 
 	it('passes server-side validation and is tagged reduced-v1', () => {
-		const result = prepareGpxForStorage(Buffer.from(wasm.reduce_compress_gpx_trimmed(complex, 200, 300)));
+		const result = prepareGpxForStorage(
+			Buffer.from(wasm.reduce_compress_gpx_trimmed(complex, 200, 300))
+		);
 		expect(result.ok).toBe(true);
 		if (result.ok) expect(result.format).toBe('reduced-v1');
 	});

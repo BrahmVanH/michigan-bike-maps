@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { loadWasmModule } from '$lib/wasm-loader';
+	import { loadWasmModule } from '#lib/wasm-loader.ts';
 	import type { Snippet } from 'svelte';
 
 	interface Props {
@@ -10,7 +10,6 @@
 	}
 
 	let { autoLoad, loaded = $bindable(false), onload }: Props = $props();
-
 
 	$effect(() => {
 		if (autoLoad) {

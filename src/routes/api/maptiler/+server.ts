@@ -4,8 +4,6 @@
 // import { MaptilerLayer, MapStyle } from '@maptiler/leaflet-maptilersdk';
 // import type { MapStyleVariant } from '@maptiler/client';
 
-
-
 // export const GET: RequestHandler = async ({ url }) => {
 //   const style = url.searchParams.get('style') ?? 'default';
 //   const mapStyleOptions = {

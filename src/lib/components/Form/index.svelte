@@ -29,7 +29,7 @@
 	import type { SuperValidated, Infer } from 'sveltekit-superforms';
 	import { superForm } from 'sveltekit-superforms';
 	import FormButton from '@/components/ui/form/form-button.svelte';
-	import { zodClient } from 'sveltekit-superforms/adapters';
+	import { zodClient } from 'sveltekit-superforms/adapters/zod4';
 	import { formSchema, type FormSchema } from './schema';
 	import WasmLoader from '../WasmLoader.svelte';
 	import DataPolicy from '../DataPolicy.svelte';
@@ -76,6 +76,7 @@
 	let isDragging = $state(false); // Whether a file is being dragged over the drop zone
 	let isValid = $state(true); // Whether the selected file is a valid GPX file
 	let fileInputRef = $state<HTMLInputElement | null>(null); // Reference to the hidden file input
+	let helperInputRef = $state<HTMLInputElement | null>(null); // File picker input (never submitted)
 	let uploadSuccess = $state(false); // Whether the upload was successful
 	let uploadMessage = $state(''); // Message to display to the user
 	let wasmLoaded = $state(false); // Whether the WebAssembly module has loaded
@@ -195,6 +196,8 @@
 		}
 
 		const file = files[0];
+		// Clear the picker so choosing the same file again still fires `change`
+		if (helperInputRef) helperInputRef.value = '';
 
 		selectedFileName = file.name;
 		previewPoints = [];
@@ -214,7 +217,7 @@
 			fileContent = gpxValidationResponse.content;
 
 			if (!isValid) {
-				uploadMessage = 'Invalid GPX file content';
+				uploadMessage = gpxValidationResponse.error || 'Invalid GPX file content';
 				return;
 			}
 		} catch (error) {
@@ -329,11 +332,12 @@
 
 	/**
 	 * Reset the form to its initial state
-	 * Used after a successful upload to allow for another upload
+	 * Used after a successful upload, or to clear an invalid file
 	 */
 	function resetForm() {
 		uploadSuccess = false;
-		uploadMessage = '';
+		isValid = true;
+		uploadMessage = wasmFailed ? uploadMessage : '';
 		selectedFileName = '';
 		processedFileName = '';
 		originalGpxText = '';
@@ -346,6 +350,7 @@
 		if (fileInputRef) {
 			fileInputRef.value = '';
 		}
+		if (helperInputRef) helperInputRef.value = '';
 	}
 
 	$effect(() => {
@@ -483,7 +488,20 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 								{#if isDragging}
 									<p>Drop your GPX file here</p>
 								{:else if selectedFileName && !isValid}
-									<p>Invalid file type. Please select a .gpx file</p>
+									<p>We couldn't use that file. Please select a .gpx file</p>
+									<span class="mt-1">
+										<label
+											for="gpxFileHelper"
+											class="cursor-pointer text-orange-400 hover:text-orange-300"
+											>Choose another file</label
+										>
+										or
+										<button
+											type="button"
+											class="text-orange-400 underline hover:text-orange-300"
+											onclick={resetForm}>start over</button
+										>
+									</span>
 								{:else if selectedFileName}
 									<p class="mx-1">
 										Your file: {selectedFileName}
@@ -545,6 +563,7 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 							id="gpxFileHelper"
 							accept=".gpx"
 							class="hidden"
+							bind:this={helperInputRef}
 							onchange={handleFileChange}
 						/>
 					</div>

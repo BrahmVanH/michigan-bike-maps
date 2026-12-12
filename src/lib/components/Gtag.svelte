@@ -1,7 +1,6 @@
-<script lang="ts" >
-	import { browser } from '$app/environment';
+<script lang="ts">
+	import { browser } from '$app/env';
 	import { onMount } from 'svelte';
-
 
 	// Types for consent settings
 	interface ConsentSettings {

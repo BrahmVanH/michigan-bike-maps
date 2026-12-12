@@ -22,11 +22,16 @@ const obj = (name: string, minutesAgo: number, size = 1000): ListedObject => ({
 	Size: size
 });
 
-function deps(pages: ListedObject[][]): PublicRoutesDeps & { list: ReturnType<typeof vi.fn>; sign: ReturnType<typeof vi.fn> } {
+function deps(
+	pages: ListedObject[][]
+): PublicRoutesDeps & { list: ReturnType<typeof vi.fn>; sign: ReturnType<typeof vi.fn> } {
 	return {
 		list: vi.fn(async (_prefix: string, token?: string) => {
 			const i = token ? Number(token) : 0;
-			return { Contents: pages[i], NextContinuationToken: i + 1 < pages.length ? String(i + 1) : undefined };
+			return {
+				Contents: pages[i],
+				NextContinuationToken: i + 1 < pages.length ? String(i + 1) : undefined
+			};
 		}),
 		sign: vi.fn(async (key: string) => `https://bucket.s3.us-east-2.amazonaws.com/${key}?sig=1`)
 	};
@@ -51,7 +56,9 @@ describe('listPublicRoutes', () => {
 	});
 
 	it('skips non-route files and empty objects', async () => {
-		const d = deps([[obj('a.gpx.gz', 1), obj('notes.txt', 1), obj('empty.gpx.gz', 1, 0), { Key: undefined }]]);
+		const d = deps([
+			[obj('a.gpx.gz', 1), obj('notes.txt', 1), obj('empty.gpx.gz', 1, 0), { Key: undefined }]
+		]);
 		expect((await listPublicRoutes(d)).routes.map((r) => r.id)).toEqual(['a']);
 	});
 

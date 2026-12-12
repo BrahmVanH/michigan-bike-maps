@@ -1,85 +1,81 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 let wasmModule: any = null;
 let isLoading = false;
 
 export async function loadWasmModule() {
-  if (!browser) return null;
-  if (wasmModule) return wasmModule;
+	if (!browser) return null;
+	if (wasmModule) return wasmModule;
 
-  if (isLoading) {
-    return new Promise(resolve => {
-      const checkInterval = setInterval(() => {
-        if (wasmModule || !isLoading) {
-          clearInterval(checkInterval);
-          resolve(wasmModule);
-        }
-      }, 100);
-    });
-  }
+	if (isLoading) {
+		return new Promise((resolve) => {
+			const checkInterval = setInterval(() => {
+				if (wasmModule || !isLoading) {
+					clearInterval(checkInterval);
+					resolve(wasmModule);
+				}
+			}, 100);
+		});
+	}
 
-  isLoading = true;
+	isLoading = true;
 
-  try {
+	try {
+		// This should work with your vite.config.ts setup
+		const wasmPkg = await import('@wasm/gpx_file_processor_wasm.js');
 
-    // This should work with your vite.config.ts setup
-    const wasmPkg = await import('@wasm/gpx_file_processor_wasm.js');
+		// Initialize the WASM module
+		if (typeof wasmPkg.default === 'function') {
+			await wasmPkg.default(); // Initialize the WASM
+		}
 
-    // Initialize the WASM module
-    if (typeof wasmPkg.default === 'function') {
-      await wasmPkg.default(); // Initialize the WASM
-    }
+		wasmModule = wasmPkg;
 
-    wasmModule = wasmPkg;
-    return wasmModule;
+		return wasmModule;
+	} catch (error) {
+		// console.error('Failed to load WASM module:', error);
 
-  } catch (error) {
-    // console.error('Failed to load WASM module:', error);
+		try {
+			const scriptElement = document.createElement('script');
+			scriptElement.type = 'module';
 
-    try {
+			const nonceElement = document.querySelector('script[nonce]');
+			if (nonceElement) {
+				scriptElement.nonce = nonceElement.getAttribute('nonce') || '';
+			}
 
-      const scriptElement = document.createElement('script');
-      scriptElement.type = 'module';
+			scriptElement.src = '/wasm/gpx_file_processor_wasm.js';
 
-      const nonceElement = document.querySelector('script[nonce]');
-      if (nonceElement) {
-        scriptElement.nonce = nonceElement.getAttribute('nonce') || '';
-      }
+			return new Promise((resolve, reject) => {
+				scriptElement.onload = async () => {
+					try {
+						const globalWasm = (window as any).wasm_bindgen;
+						if (globalWasm) {
+							await globalWasm('/wasm/gpx_file_processor_wasm_bg.wasm');
+							wasmModule = globalWasm;
+							resolve(wasmModule);
+						} else {
+							reject(new Error('WASM module not found in global scope'));
+						}
+					} catch (err) {
+						reject(err);
+					}
+				};
 
-      scriptElement.src = '/wasm/gpx_file_processor_wasm.js';
+				scriptElement.onerror = () => {
+					reject(new Error('Failed to load WASM script'));
+				};
 
-      return new Promise((resolve, reject) => {
-        scriptElement.onload = async () => {
-          try {
-            const globalWasm = (window as any).wasm_bindgen;
-            if (globalWasm) {
-              await globalWasm('/wasm/gpx_file_processor_wasm_bg.wasm');
-              wasmModule = globalWasm;
-              resolve(wasmModule);
-            } else {
-              reject(new Error('WASM module not found in global scope'));
-            }
-          } catch (err) {
-            reject(err);
-          }
-        };
-
-        scriptElement.onerror = () => {
-          reject(new Error('Failed to load WASM script'));
-        };
-
-        document.head.appendChild(scriptElement);
-      });
-
-    } catch (fallbackError) {
-      // console.error('Fallback method also failed:', fallbackError);
-      throw fallbackError;
-    }
-  } finally {
-    isLoading = false;
-  }
+				document.head.appendChild(scriptElement);
+			});
+		} catch (fallbackError) {
+			// console.error('Fallback method also failed:', fallbackError);
+			throw fallbackError;
+		}
+	} finally {
+		isLoading = false;
+	}
 }
-
 
 /**
  * Safely processes a GPX string using the WASM module
@@ -88,19 +84,19 @@ export async function loadWasmModule() {
  */
 
 export async function processGpx(gpxString: string) {
-  const module = await loadWasmModule();
-  if (!module) throw new Error('WASM module not loaded');
+	const module = await loadWasmModule();
+	if (!module) throw new Error('WASM module not loaded');
 
-  try {
-    if (typeof module.process_gpx_with_analytics === 'function') {
-      return module.process_gpx_with_analytics(gpxString);
-    } else {
-      throw new Error('process_gpx_with_analytics function not found in WASM module');
-    }
-  } catch (error) {
-    // console.error('Error processing GPX data:', error);
-    throw new Error('Failed to process GPX data. Please check file format and try again.');
-  }
+	try {
+		if (typeof module.process_gpx_with_analytics === 'function') {
+			return module.process_gpx_with_analytics(gpxString);
+		} else {
+			throw new Error('process_gpx_with_analytics function not found in WASM module');
+		}
+	} catch (error) {
+		// console.error('Error processing GPX data:', error);
+		throw new Error('Failed to process GPX data. Please check file format and try again.');
+	}
 }
 
 /**
@@ -109,19 +105,19 @@ export async function processGpx(gpxString: string) {
  * @returns The compressed GPX data
  */
 export async function reduceCompressGpx(gpxString: string) {
-  const module = await loadWasmModule();
-  if (!module) throw new Error('WASM module not loaded');
+	const module = await loadWasmModule();
+	if (!module) throw new Error('WASM module not loaded');
 
-  try {
-    if (typeof module.reduce_compress_gpx === 'function') {
-      return module.reduce_compress_gpx(gpxString);
-    } else {
-      throw new Error('reduce_compress_gpx function not found in WASM module');
-    }
-  } catch (error) {
-    console.error('Error compressing GPX data:', error);
-    throw new Error('Failed to compress GPX data. Please check file format and try again.');
-  }
+	try {
+		if (typeof module.reduce_compress_gpx === 'function') {
+			return module.reduce_compress_gpx(gpxString);
+		} else {
+			throw new Error('reduce_compress_gpx function not found in WASM module');
+		}
+	} catch (error) {
+		console.error('Error compressing GPX data:', error);
+		throw new Error('Failed to compress GPX data. Please check file format and try again.');
+	}
 }
 
 /**
@@ -129,37 +125,36 @@ export async function reduceCompressGpx(gpxString: string) {
  * Throws with the reducer's own message (e.g. "Trimmed route is too short").
  */
 export async function reduceCompressGpxTrimmed(
-  gpxString: string,
-  trimStartM: number,
-  trimEndM: number
+	gpxString: string,
+	trimStartM: number,
+	trimEndM: number
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const module = await loadWasmModule();
-  if (!module?.reduce_compress_gpx_trimmed) throw new Error('Route processor not available');
-  try {
-    return module.reduce_compress_gpx_trimmed(gpxString, trimStartM, trimEndM);
-  } catch (error) {
-    throw new Error(typeof error === 'string' ? error : 'Failed to process GPX data.');
-  }
+	const module = await loadWasmModule();
+	if (!module?.reduce_compress_gpx_trimmed) throw new Error('Route processor not available');
+	try {
+		return module.reduce_compress_gpx_trimmed(gpxString, trimStartM, trimEndM);
+	} catch (error) {
+		throw new Error(typeof error === 'string' ? error : 'Failed to process GPX data.');
+	}
 }
 
 /** Flat [lat, lon, distM, ...] route geometry for the upload preview. */
 export async function routePreview(gpxString: string): Promise<Float64Array> {
-  const module = await loadWasmModule();
-  if (!module?.route_preview) throw new Error('Route processor not available');
-  try {
-    return module.route_preview(gpxString);
-  } catch (error) {
-    throw new Error(typeof error === 'string' ? error : 'Failed to read GPX route.');
-  }
+	const module = await loadWasmModule();
+	if (!module?.route_preview) throw new Error('Route processor not available');
+	try {
+		return module.route_preview(gpxString);
+	} catch (error) {
+		throw new Error(typeof error === 'string' ? error : 'Failed to read GPX route.');
+	}
 }
 
 /** Decompresses gzipped GPX bytes produced by the reducer back to XML. */
 export async function decompressGpx(bytes: Uint8Array): Promise<string> {
-  const module = await loadWasmModule();
-  if (!module?.decompress_gpx) throw new Error('Route processor not available');
-  return module.decompress_gpx(bytes);
+	const module = await loadWasmModule();
+	if (!module?.decompress_gpx) throw new Error('Route processor not available');
+	return module.decompress_gpx(bytes);
 }
-
 
 /**
  * Safely converts GeoTIFF to Jpeg using the WASM module
@@ -183,5 +178,3 @@ export async function decompressGpx(bytes: Uint8Array): Promise<string> {
 //     throw new Error('Failed to convert GeoTIFF data. Please check file format and try again.');
 //   }
 // }
-
-
