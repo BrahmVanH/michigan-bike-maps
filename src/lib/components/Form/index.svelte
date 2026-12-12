@@ -14,7 +14,15 @@
 	 */
 
 	// Import WebAssembly loader and compression function
-	import { loadWasmModule, reduceCompressGpx } from '@/wasm-loader';
+	import { decompressGpx, reduceCompressGpxTrimmed, routePreview } from '@/wasm-loader';
+	import RoutePreview from '@/components/map/RoutePreview.svelte';
+	import {
+		formatDistance,
+		keptRange,
+		maxTrimFor,
+		unpackPreview,
+		type PreviewPoint
+	} from '@/utils/trim';
 
 	// Import UI components and form handling utilities
 	import { FormField } from '@/components/ui/form/';
@@ -33,6 +41,9 @@
 	interface Props {
 		data: SuperValidated<Infer<FormSchema>>;
 		instructionsS3Objs: s3Obj[];
+		/** When set (form shown in the map's "Add a route" popover), shows a close button */
+		onClose?: () => void;
+		title?: string;
 		setGpxString: (newGpxString: string) => void;
 		delayedSetGpxString: (newGpxString: string) => void;
 	}
@@ -40,7 +51,14 @@
 	 * Form data passed from the server-side load function
 	 * Contains form validation schema and initial values
 	 */
-	const { data, instructionsS3Objs, delayedSetGpxString, setGpxString }: Props = $props();
+	const {
+		data,
+		instructionsS3Objs,
+		delayedSetGpxString,
+		setGpxString,
+		onClose,
+		title = 'Upload GPX Route'
+	}: Props = $props();
 
 	// Component state variables using Svelte 5 reactivity
 	let selectedFileName = $state(''); // Name of the selected file
@@ -56,6 +74,21 @@
 	let wasmLoaded = $state(false); // Whether the WebAssembly module has loaded
 	let showDataDialog = $state(false);
 	let showMapLoadingLoader = $state(false);
+
+	// Route preview + privacy trimming
+	let originalGpxText = $state.raw(''); // validated GPX text, never uploaded as-is
+	let previewPoints = $state.raw<PreviewPoint[]>([]);
+	let trimStart = $state(0); // metres hidden from the start of the route
+	let trimEnd = $state(0); // metres hidden from the end of the route
+	let isProcessing = $state(false); // wasm is (re)building the upload file
+	let processSeq = 0; // ignores results from superseded slider changes
+	let wasmFailed = $state(false);
+
+	const maxTrim = $derived(maxTrimFor(previewPoints));
+	const routeLength = $derived(previewPoints.at(-1)?.dist ?? 0);
+	const trimLeavesRoute = $derived(
+		previewPoints.length === 0 || keptRange(previewPoints, trimStart, trimEnd) !== null
+	);
 
 	async function decompressGzipData(file: File, originalFileName: string) {
 		const ds = new DecompressionStream('gzip');
@@ -153,6 +186,12 @@
 		const file = files[0];
 
 		selectedFileName = file.name;
+		previewPoints = [];
+		originalGpxText = '';
+		processedFileName = '';
+		processSeq++;
+		isProcessing = false;
+		if (fileInputRef) fileInputRef.value = '';
 
 		let fileContent: string;
 
@@ -176,52 +215,61 @@
 
 		if (!isValid) return;
 
-		if (wasmLoaded) {
-			try {
-				// Process the validated file using WebAssembly for compression
-				const fileText = await file.text();
-				const compressedFileDataArray = await reduceCompressGpx(fileText);
-				const newFileName = uuidv4() + '.gpx.gz';
+		// Show the preview, then build the (untrimmed) upload file. The raw file
+		// is never uploaded: if the route processor can't run, upload is blocked.
+		try {
+			originalGpxText = fileContent;
+			previewPoints = unpackPreview(await routePreview(fileContent));
+			trimStart = 0;
+			trimEnd = 0;
+			uploadMessage = '';
+		} catch (error) {
+			previewPoints = [];
+			originalGpxText = '';
+			isValid = false;
+			uploadMessage =
+				error instanceof Error ? error.message : 'Could not read the route in this GPX file';
+			return;
+		}
 
-				uploadedGpxString = fileText;
+		await buildUploadFile();
+	}
 
-				// Create a new file from the compressed data
-				const blob = new Blob([compressedFileDataArray], { type: 'application/octet-stream' });
-				const compressedFile = new File([blob], newFileName, {
-					type: 'application/gzip'
-				});
+	/**
+	 * Reduces + compresses the GPX with the current trim settings and puts the
+	 * result in the hidden #gpxFile input. Runs on file select and whenever a
+	 * slider is released.
+	 */
+	async function buildUploadFile() {
+		if (!originalGpxText) return;
+		const seq = ++processSeq;
+		isProcessing = true;
 
-				// Update the hidden form input with the compressed file
-				const formInput = document.getElementById('gpxFile') as HTMLInputElement | null;
-				if (formInput && typeof DataTransfer !== 'undefined') {
-					try {
-						const dataTransfer = new DataTransfer();
-						dataTransfer.items.add(compressedFile);
-						formInput.files = dataTransfer.files;
+		try {
+			const bytes = await reduceCompressGpxTrimmed(originalGpxText, trimStart, trimEnd);
+			if (seq !== processSeq) return; // a newer slider value is being processed
 
-						// In case the compression process changes the name for any reason
-						processedFileName = compressedFile.name;
-					} catch (error) {
-						// console.error('Error setting file input:', error);
-					}
-				}
-			} catch (error) {
-				// console.error('Error processing file with WASM:', error);
-				uploadMessage = 'Error processing GPX file';
-				uploadSuccess = false;
-			}
-		} else {
-			// If WebAssembly is not available, use the original file
+			const compressedFile = new File([bytes], uuidv4() + '.gpx.gz', { type: 'application/gzip' });
 			const formInput = document.getElementById('gpxFile') as HTMLInputElement | null;
-			if (formInput && typeof DataTransfer !== 'undefined') {
-				try {
-					const dataTransfer = new DataTransfer();
-					dataTransfer.items.add(file);
-					formInput.files = dataTransfer.files;
-				} catch (error) {
-					// console.error('Error setting file input:', error);
-				}
+			if (!formInput || typeof DataTransfer === 'undefined') {
+				throw new Error('Your browser does not support file uploads from this page');
 			}
+			const dataTransfer = new DataTransfer();
+			dataTransfer.items.add(compressedFile);
+			formInput.files = dataTransfer.files;
+			processedFileName = compressedFile.name;
+
+			// Show the stored (trimmed, reduced) route on the map after upload
+			uploadedGpxString = await decompressGpx(bytes);
+			uploadMessage = '';
+		} catch (error) {
+			if (seq !== processSeq) return;
+			if (fileInputRef) fileInputRef.value = '';
+			processedFileName = '';
+			uploadMessage = error instanceof Error ? error.message : 'Error processing GPX file';
+			uploadSuccess = false;
+		} finally {
+			if (seq === processSeq) isProcessing = false;
 		}
 	}
 
@@ -276,6 +324,14 @@
 		uploadSuccess = false;
 		uploadMessage = '';
 		selectedFileName = '';
+		processedFileName = '';
+		originalGpxText = '';
+		uploadedGpxString = '';
+		previewPoints = [];
+		trimStart = 0;
+		trimEnd = 0;
+		processSeq++;
+		isProcessing = false;
 		if (fileInputRef) {
 			fileInputRef.value = '';
 		}
@@ -298,7 +354,9 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 	autoLoad={true}
 	onload={({ success, error }) => {
 		if (!success || error) {
-			uploadMessage = 'WebAssembly module failed to load. Some features may be limited.';
+			wasmFailed = true;
+			uploadMessage =
+				"Your browser couldn't load our route processor, so uploads are turned off. Please try a current version of Chrome, Firefox, Safari, or Edge.";
 		}
 	}}
 />
@@ -309,8 +367,24 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 	class="my-auto h-min w-full max-w-md rounded-lg border border-orange-700/30 bg-black/30 p-6 shadow-xl backdrop-blur-sm"
 >
 	<div class="mb-4 flex items-center justify-between">
-		<h2 class="text-2xl font-light text-orange-400">Upload GPX Route</h2>
-		<DownloadGpxInstructions className={''} s3Imgs={instructionsS3Objs} />
+		<h2 class="text-2xl font-light text-orange-400">{title}</h2>
+		<div class="flex items-center gap-2">
+			<DownloadGpxInstructions className={''} s3Imgs={instructionsS3Objs} />
+			{#if onClose}
+				<button
+					type="button"
+					onclick={onClose}
+					aria-label="Close"
+					class="rounded-md p-1 text-gray-400 hover:text-white focus:ring-2 focus:ring-orange-500/50 focus:outline-none"
+				>
+					<svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+						<path
+							d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"
+						/>
+					</svg>
+				</button>
+			{/if}
+		</div>
 	</div>
 
 	<!-- Success state displayed after successful upload -->
@@ -477,6 +551,60 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 				</div>
 			</FormField>
 
+			<!-- Route preview with privacy trimming -->
+			{#if previewPoints.length > 0}
+				<div class="space-y-3">
+					<RoutePreview points={previewPoints} {trimStart} {trimEnd} />
+					<p class="text-xs text-gray-400">
+						Hide the start and end of your ride so it doesn't show where you live or work. Grey
+						dashed sections won't be uploaded. The orange part will be shown on our public map.
+						Route length: {formatDistance(routeLength)}.
+					</p>
+
+					<div>
+						<label for="trim-start" class="flex justify-between text-sm text-gray-200">
+							<span>Hide start of route</span>
+							<span class="text-orange-300">{formatDistance(trimStart)}</span>
+						</label>
+						<input
+							id="trim-start"
+							type="range"
+							min="0"
+							max={maxTrim}
+							step="50"
+							bind:value={trimStart}
+							onchange={buildUploadFile}
+							disabled={maxTrim === 0}
+							class="w-full accent-orange-600"
+						/>
+					</div>
+
+					<div>
+						<label for="trim-end" class="flex justify-between text-sm text-gray-200">
+							<span>Hide end of route</span>
+							<span class="text-orange-300">{formatDistance(trimEnd)}</span>
+						</label>
+						<input
+							id="trim-end"
+							type="range"
+							min="0"
+							max={maxTrim}
+							step="50"
+							bind:value={trimEnd}
+							onchange={buildUploadFile}
+							disabled={maxTrim === 0}
+							class="w-full accent-orange-600"
+						/>
+					</div>
+
+					{#if !trimLeavesRoute}
+						<p class="text-sm text-red-400">
+							That hides the whole route. Move one of the sliders back a little.
+						</p>
+					{/if}
+				</div>
+			{/if}
+
 			<!-- Validation error messages -->
 			{#if $errors.gpxFile}
 				<div class="text-sm text-red-400">{$errors.gpxFile}</div>
@@ -499,7 +627,14 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 					class="w-full rounded-md border border-orange-800 bg-orange-800/60 px-4 py-2 text-sm font-medium text-white 
 									shadow-md transition-all duration-200 ease-in-out hover:bg-orange-700/80 focus:ring-2
 									focus:ring-orange-500/50 focus:ring-offset-1 focus:outline-none"
-					disabled={!!(isSubmitting || (selectedFileName && !isValid))}
+					disabled={!!(
+						isSubmitting ||
+						isProcessing ||
+						wasmFailed ||
+						!processedFileName ||
+						!trimLeavesRoute ||
+						(selectedFileName && !isValid)
+					)}
 				>
 					{#if isSubmitting}
 						<div

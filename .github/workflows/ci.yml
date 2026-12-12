@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Placeholder values so $env/static/* imports resolve during type checks
+    # and tests. Nothing in CI talks to AWS; S3 and DynamoDB are mocked.
+    env:
+      AWS_REGION_PROD: us-east-2
+      AWS_ACCESS_KEY_ID_PROD: ci-placeholder
+      AWS_SECRET_ACCESS_KEY_PROD: ci-placeholder
+      AWS_S3_BUCKET_GPX_PROD: ci-placeholder
+      OPEN_TOPO_API_KEY: ci-placeholder
+      MAP_TILER_API_KEY: ci-placeholder
+      PUBLIC_MAP_TILER_API_KEY: ci-placeholder
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # Installs the toolchain pinned in rust-toolchain.toml
+      # (stable + wasm32-unknown-unknown)
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gpx-file-processor-wasm
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.13.1
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Rust tests
+        run: npm run test:rust
+
+      - name: Build wasm package
+        run: npm run wasm
+
+      - name: Type check
+        run: npm run check
+
+      - name: JS/TS tests
+        run: npm test

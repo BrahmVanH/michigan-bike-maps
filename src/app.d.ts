@@ -5,7 +5,6 @@ declare global {
 		// interface Error {}
 		interface Locals {
 			form: unknown;
-			cspNonce: string;
 		}
 		// interface PageData {}
 		// interface PageState {}

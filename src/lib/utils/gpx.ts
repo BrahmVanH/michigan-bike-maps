@@ -1,6 +1,4 @@
 import * as gpxConfig from '$lib/config/gpx';
-import type { Feature, Geometry, LineString } from 'geojson';
-import { convertGpxStringToGeoJson, getGeoJsonRouteCenter } from './geojson';
 
 
 /**
@@ -22,7 +20,7 @@ export async function validateUploadedGpxFile(file: File) {
   // console.log(`Validating GPX file: ${file.name}`);
   const nameIsValid = isValidGpxFileRegex(file.name);
   if (!nameIsValid) {
-    // console.error('❌ GPX validation failed: Error: GPX file name not valid');
+    // console.error('âŒ GPX validation failed: Error: GPX file name not valid');
     return { success: false, content: "", error: "Error: GPX file name not valid" };
   }
   const result = await validateGpxContent(file);
@@ -30,7 +28,7 @@ export async function validateUploadedGpxFile(file: File) {
   if (result.isValid) {
     return { success: true, content: result.content ?? "", error: "" };
   } else {
-    // console.error('❌ GPX validation failed:', result.error);
+    // console.error('âŒ GPX validation failed:', result.error);
     return { success: false, content: "", error: result.error };
   }
 }
@@ -80,8 +78,12 @@ async function validateGpxContent(file: File) {
     // Parse XML to validate structure and extract data
     const parsedXml = await parseGpxXml(gpxContent);
 
-    if (!(parsedXml instanceof Document) || !parsedXml.documentElement) {
-      return { ...(parsedXml as { isValid: boolean; error: string }) }
+    // parseGpxXml returns either a Document or an { isValid, error } object
+    if ('isValid' in parsedXml) {
+      return { ...parsedXml };
+    }
+    if (!parsedXml.documentElement) {
+      return { isValid: false, error: 'XML document is empty' };
     }
 
     const gpxRoot = parsedXml.documentElement;
@@ -351,17 +353,7 @@ function validateFileSize(gpxContent: string) {
  */
 
 function validateSecure(gpxContent: string) {
-  const suspiciousPatterns = [
-    /<script/i,
-    /javascript:/i,
-    /vbscript:/i,
-    /on\w+\s*=/i, // event handlers
-    /<iframe/i,
-    /<object/i,
-    /<embed/i
-  ];
-
-  for (const pattern of suspiciousPatterns) {
+  for (const pattern of gpxConfig.suspiciousPatterns) {
     if (pattern.test(gpxContent)) {
       return {
         isValid: false,
@@ -508,17 +500,20 @@ function validateGpxAttribute(content: string) {
     };
   }
 
-  // Required GPX attributes
-  const versionRegex = /version\s*=\s*["']1\.[0-1]["']/i;
-  if (!versionRegex.test(content)) {
+  // Required GPX attributes, checked on the <gpx> root tag itself so the
+  // XML declaration's version="1.0" can't satisfy the version check
+  const gpxTag = content.match(/<gpx\b[^>]*>/i)?.[0] ?? '';
+
+  const versionRegex = /\bversion\s*=\s*["']1\.[0-1]["']/i;
+  if (!versionRegex.test(gpxTag)) {
     return {
       isValid: false,
       error: 'Missing or invalid GPX version (must be 1.0 or 1.1)'
     };
   }
 
-  const creatorRegex = /creator\s*=\s*["'][^"']+["']/i;
-  if (!creatorRegex.test(content)) {
+  const creatorRegex = /\bcreator\s*=\s*["'][^"']+["']/i;
+  if (!creatorRegex.test(gpxTag)) {
     return {
       isValid: false,
       error: 'Missing creator attribute in GPX root element'
@@ -567,36 +562,4 @@ async function extractCompressedGpxContent(file: File) {
     }
   }
 
-}
-
-
-export async function getGpxRouteAndCenterFromString(gpxString: string) {
-  try {
-    const featureCollection = await convertGpxStringToGeoJson(gpxString);
-
-    const routeFeature = featureCollection.features.find(
-      (feature: Feature<Geometry>) => feature.geometry.type === 'LineString'
-    ) as Feature<LineString>;
-
-    if (!routeFeature) {
-      throw new Error('No valid route found in GPX file');
-    }
-
-    const routeCoordinates = routeFeature.geometry.coordinates;
-
-    if (!routeCoordinates) {
-      throw new Error('No route coordinates found in GeoJSON file');
-    }
-    // const geoJsonRouteData = convertToGeoJson(gpxRouteData);
-    // const routeCenter = getRouteCenter(gpxRouteData);
-
-    const routeCenter = getGeoJsonRouteCenter(routeCoordinates);
-    
-    // downloadGeoJSONasSVG(geoJsonRouteData, "my-map.svg");
-
-    return { routeFeature, routeCenter };
-  } catch (err: any) {
-    // console.error('Error in getting gpx route and center from gpx string: ', err);
-    throw new Error(`Error in getting gpx route and center from gpx string: ${err}`);
-  }
 }

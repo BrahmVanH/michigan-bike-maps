@@ -127,7 +127,7 @@
 
 	// Handle keyboard navigation in banner
 	function handleBannerKeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Tab') return;
+		if (event.key !== 'Tab' || !bannerElement) return;
 
 		const focusableElements = bannerElement.querySelectorAll(
 			'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'

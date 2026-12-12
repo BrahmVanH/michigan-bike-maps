@@ -350,6 +350,7 @@ name = "gpx-file-processor-wasm"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "geo-types",
  "gpx",
  "image",
  "js-sys",

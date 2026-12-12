@@ -20,6 +20,7 @@ import {
   AWS_S3_BUCKET_GPX_PROD
 } from '$env/static/private';
 import type { s3Obj } from "@/types";
+import { listPublicRoutes, storageKeyFor, type PublicRoutesResult } from "$lib/server/publicRoutes";
 
 /**
  * S3 client instance configured with production credentials.
@@ -64,20 +65,27 @@ interface UploadGPXFileResponse {
  * @example
  * ```typescript
  * const fileBuffer = Buffer.from(gpxString);
- * const result = await uploadGPXFile('route_123.gpx.gz', fileBuffer);
+ * const result = await uploadGPXFile('route_123.gpx.gz', gzippedBuffer, 'reduced-v1');
  * console.log(`Upload successful: ${result.$metadata.httpStatusCode === 200}`);
  * ```
  */
-export async function uploadGPXFile(fileName: string, fileBuffer: Buffer) {
-  // Construct the full S3 key with prefix for organization
-  const Key = `gpx/${fileName}`;
+export async function uploadGPXFile(
+  fileName: string,
+  fileBuffer: Buffer,
+  format: 'reduced-v1' | 'original'
+) {
+  // reduced-v1 uploads go to the public routes prefix; everything else stays
+  // private under gpx/ (see $lib/server/publicRoutes.ts)
+  const Key = storageKeyFor(fileName, format);
 
-  // Create an S3 PutObject command with appropriate parameters
+  // Every object is gzipped GPX 1.0/1.1 XML. `format` says whether it went
+  // through the wasm reducer (reduced-v1) or is the uploader's original file.
   const command = new PutObjectCommand({
-    Bucket: AWS_S3_BUCKET_GPX_PROD,           // Target S3 bucket
-    Key,                                  // Object key (file path)
-    Body: fileBuffer,                     // File content
-    ContentType: 'application/gpx+xml',   // MIME type for GPX files
+    Bucket: AWS_S3_BUCKET_GPX_PROD,
+    Key,
+    Body: fileBuffer,
+    ContentType: 'application/gzip',
+    Metadata: { 'mbm-format': format },
   });
 
   // Execute the command and return the response
@@ -164,4 +172,16 @@ export async function getPresignedUrlsforDirectory(prefix: string, expiresIn = 3
     // console.error('Error getting presigned URLs:', error);
     throw error;
   }
+}
+
+/** Newest public routes with presigned download URLs (see $lib/server/publicRoutes.ts). */
+export function getPublicRoutes(): Promise<PublicRoutesResult> {
+  return listPublicRoutes({
+    list: (prefix, ContinuationToken) =>
+      s3Client.send(
+        new ListObjectsV2Command({ Bucket: AWS_S3_BUCKET_GPX_PROD, Prefix: prefix, ContinuationToken })
+      ),
+    sign: (Key, expiresIn) =>
+      getSignedUrl(s3Client, new GetObjectCommand({ Bucket: AWS_S3_BUCKET_GPX_PROD, Key }), { expiresIn })
+  });
 }

@@ -8,6 +8,34 @@
 		<link rel="shortcut icon" href="/favicon.ico" />
 		<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 		<link rel="manifest" href="/site.webmanifest" />
+		<!-- Google Analytics. Lives here because SvelteKit only fills in
+		     %sveltekit.nonce% in app.html, not inside components. -->
+		<script nonce="%sveltekit.nonce%">
+			window.dataLayer = window.dataLayer || [];
+			function gtag() {
+				dataLayer.push(arguments);
+			}
+			gtag('consent', 'default', {
+				functionality_storage: 'granted',
+				security_storage: 'granted',
+				analytics_storage: 'denied',
+				ad_personalization: 'denied',
+				ad_storage: 'denied',
+				ad_user_data: 'denied',
+				personalization_storage: 'denied'
+			});
+			window.gtag = gtag;
+			gtag('js', new Date());
+			gtag('config', 'G-895GM9HCBS', {
+				anonymize_ip: true,
+				cookie_flags: 'SameSite=Strict;Secure'
+			});
+		</script>
+		<script
+			async
+			src="https://www.googletagmanager.com/gtag/js?id=G-895GM9HCBS"
+			nonce="%sveltekit.nonce%"
+		></script>
 		%sveltekit.head%
 		
 	</head>

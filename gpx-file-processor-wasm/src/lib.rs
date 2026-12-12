@@ -24,40 +24,6 @@ mod gpx_processing; // Module for GPX processing
 // mod geo_tiff; // Module for GeoTIFF processing
 mod logging;
 
-/// Simplified GPX structure for serialization and compression.
-///
-/// This structure maintains only the essential elements of a GPX file
-/// to reduce size while preserving the core geospatial data.
-#[derive(Debug, Serialize, Deserialize)]
-pub struct SmlrGpx {
-    trk: Vec<SmlrTrack>,  // Collection of tracks in the GPX file
-}
-
-/// Simplified representation of a GPX track.
-#[derive(Debug, Serialize, Deserialize)]
-struct SmlrTrack {
-    trkseg: Vec<SmlrTrackSegment>,  // Segments within this track
-}
-
-/// Simplified representation of a track segment.
-#[derive(Debug, Serialize, Deserialize)]
-struct SmlrTrackSegment {
-    trkpt: Vec<SmlrTrackPoint>,  // Track points within this segment
-}
-
-/// Simplified representation of a track point with only essential data.
-///
-/// Maintains latitude, longitude, and optional elevation while
-/// removing timestamps and other metadata to reduce size.
-#[derive(Debug, Serialize, Deserialize)]
-struct SmlrTrackPoint {
-    #[serde(rename = "@lat")]
-    lat: f64,           // Latitude in decimal degrees
-    #[serde(rename = "@lon")]
-    lon: f64,           // Longitude in decimal degrees
-    ele: Option<f64>,   // Optional elevation in meters
-}
-
 /// Comprehensive analysis of a GPX file including size metrics and geographical information.
 ///
 /// This structure contains detailed information about the original GPX file,
@@ -103,27 +69,19 @@ pub struct BoundingBox {
 /// @param gpx_string - The GPX content to validate
 /// @returns Whether the input is valid GPX data
 pub fn validate_gpx(gpx_string: &str) -> bool {
-    // Check for reasonable size
-    if gpx_string.len() > 50_000_000 { // 50MB max
-        return false;
-    }
-    
-    // Check for XML header
-    if !gpx_string.trim().starts_with("<?xml") {
-        return false;
-    }
-    
-    // Check for GPX tag
-    if !gpx_string.contains("<gpx") {
-        return false;
-    }
-    // console::log_1(&JsValue::from_str("parsing gpx from string in validate_gpx"));
+    precheck_gpx(gpx_string).is_ok() && parse_gpx_from_string(gpx_string).is_ok()
+}
 
-    // Attempt to parse as GPX (most thorough validation)
-    match parse_gpx_from_string(gpx_string) {
-        Ok(_) => true,
-        Err(_) => false
+/// Cheap checks that run before the full parse: size, XML header, GPX tag.
+fn precheck_gpx(gpx_string: &str) -> Result<(), String> {
+    if gpx_string.len() > 50_000_000 {
+        return Err("GPX file too large (max 50MB)".to_string());
     }
+    let trimmed = gpx_string.trim_start_matches('\u{feff}').trim();
+    if !trimmed.starts_with("<?xml") || !trimmed.contains("<gpx") {
+        return Err("Incorrect file format".to_string());
+    }
+    Ok(())
 }
 
 /// Analyzes a GPX file string and returns detailed metrics and statistics.
@@ -176,7 +134,7 @@ fn decompress_gpx_binary(compressed_data: &[u8]) -> Result<String, JsValue> {
     
     let parsed_gpx = parse_gpx_from_string(&decompressed_data)?;
     
-    let decompressed_gpx_xml = write_gpx_from_parsed_gpx_string(parsed_gpx)?;
+    let decompressed_gpx_xml = write_gpx(&parsed_gpx)?;
     
     Ok(decompressed_gpx_xml)
 }
@@ -203,20 +161,17 @@ pub fn analyze_gpx(gpx_string: &str) -> Result<JsValue, JsValue> {
     let elevation_range = calculate_elevation_range(&original_gpx);
     let bounding_box = calculate_bounding_box(&original_gpx);
 
-    // Reduce the GPX file size by simplifying track points and add <gpx> tag wrapper back to content
+    // Reduce the GPX file to rounded track/route geometry (GPX 1.1 XML)
     let reduce_start = js_sys::Date::now();
-    let reduced_gpx_string = match gpx_processing::reduce::reduce_gpx_size(gpx_string) {
-        Ok(reduced) => format!("<gpx>{}</gpx>",reduced),
-        Err(e) => return Err(e),
-    };
+    let reduced_gpx_string = gpx_processing::reduce::reduce_parsed_gpx(&original_gpx, 0.0, 0.0)
+        .map_err(|e| JsValue::from_str(&e))?;
     timings.insert("reduction".to_string(), js_sys::Date::now() - reduce_start);
 
     // Parse the reduced GPX to extract metrics
-    let reduced_gpx: SmlrGpx = match serde_json::from_str(&reduced_gpx_string) {
-        Ok(gpx) => gpx,
-        Err(e) => return Err(JsValue::from_str(&format!("Error parsing reduced GPX: {}", e))),
-    };
-    let reduced_point_count = reduced_gpx.trk.iter().flat_map(|track| &track.trkseg).map(|segment| segment.trkpt.len()).sum();
+    let reduced_gpx = parse_gpx_from_string(&reduced_gpx_string)
+        .map_err(|e| JsValue::from_str(&format!("Error parsing reduced GPX: {}", e)))?;
+    let reduced_point_count = count_points(&reduced_gpx)
+        + reduced_gpx.routes.iter().map(|r| r.points.len()).sum::<usize>();
 
     // Compress the reduced GPX
     let compress_start = js_sys::Date::now();
@@ -507,21 +462,49 @@ pub fn process_gpx_with_analytics(gpx_string: &str) -> Result<JsValue, JsValue> 
 /// * `Result<Vec<u8>, JsValue>` - The compressed binary data or an error
 #[wasm_bindgen]
 pub fn reduce_compress_gpx(gpx_string: &str) -> Result<Vec<u8>, JsValue> {
-    let is_valid = validate_gpx(&gpx_string);
+    reduce_compress_gpx_trimmed(gpx_string, 0.0, 0.0)
+}
 
-    let _gpx_processing_analysis = analyze_gpx(&gpx_string);
+/// Like `reduce_compress_gpx`, but first drops `trim_start_m` / `trim_end_m`
+/// metres from the start and end of the route.
+#[wasm_bindgen]
+pub fn reduce_compress_gpx_trimmed(
+    gpx_string: &str,
+    trim_start_m: f64,
+    trim_end_m: f64,
+) -> Result<Vec<u8>, JsValue> {
+    precheck_gpx(gpx_string).map_err(|e| JsValue::from_str(&e))?;
 
-    
-    if !is_valid {
-        return Err(JsValue::from_str(&format!("Incorrect file format")));
+    // Parse once and reuse the result for the reduction step
+    let gpx = parse_gpx_from_string(gpx_string)
+        .map_err(|_| JsValue::from_str("Incorrect file format"))?;
+
+    let reduced = gpx_processing::reduce::reduce_parsed_gpx(&gpx, trim_start_m, trim_end_m)
+        .map_err(|e| JsValue::from_str(&e))?;
+
+    gpx_processing::compress::compress_gpx(&reduced)
+}
+
+/// Route geometry for the upload preview, as a flat Float64Array:
+/// `[lat0, lon0, dist0, lat1, lon1, dist1, ...]` where `dist` is metres along
+/// the path. Unrounded, and it never leaves the browser.
+#[wasm_bindgen]
+pub fn route_preview(gpx_string: &str) -> Result<Vec<f64>, JsValue> {
+    precheck_gpx(gpx_string).map_err(|e| JsValue::from_str(&e))?;
+    let gpx = parse_gpx_from_string(gpx_string)
+        .map_err(|_| JsValue::from_str("Incorrect file format"))?;
+
+    let cumulative = gpx_processing::reduce::cumulative_distances(&gpx);
+    if cumulative.len() > gpx_processing::reduce::MAX_POINTS {
+        return Err(JsValue::from_str("GPX file contains too many points"));
     }
-    // First reduce the GPX file size by simplifying track points
-    let smlr_gpx = gpx_processing::reduce::reduce_gpx_size(gpx_string)?;
-
-    // Then compress the reduced GPX file
-    let compressed_gpx = gpx_processing::compress::compress_gpx(&smlr_gpx)?;
-
-    Ok(compressed_gpx)
+    let mut out = Vec::with_capacity(cumulative.len() * 3);
+    for (point, dist) in gpx_processing::reduce::path_points(&gpx).zip(cumulative) {
+        out.push(point.point().y());
+        out.push(point.point().x());
+        out.push(dist);
+    }
+    Ok(out)
 }
 
 /// Decompresses a previously compressed GPX file.
@@ -562,9 +545,9 @@ fn parse_gpx_from_string(gpx_string: &str) -> Result<Gpx, String> {
     Ok(gpx)
 }
 
-fn write_gpx_from_parsed_gpx_string(parsed_gpx: Gpx) -> Result<String, String> {
+fn write_gpx(gpx: &Gpx) -> Result<String, String> {
     let mut buffer = Vec::new();
-    if let Err(e) = gpx::write(&parsed_gpx, &mut buffer) {
+    if let Err(e) = gpx::write(gpx, &mut buffer) {
         return Err(format!("Error writing GPX: {}", e));
     }
     String::from_utf8(buffer).map_err(|e| format!("UTF-8 conversion error: {}", e))
@@ -596,3 +579,128 @@ fn write_gpx_from_parsed_gpx_string(parsed_gpx: Gpx) -> Result<String, String> {
 
 //     result.into()
 // }
+#[cfg(test)]
+mod tests {
+    //! Native tests for the wasm-exported functions. Only success paths are
+    //! exercised here: constructing a JsValue error panics off-wasm, so error
+    //! cases are tested via the String-returning helpers in reduce.rs and via
+    //! the JS tests in src/lib/wasm.test.ts.
+    use super::*;
+    use gpx_processing::reduce::{cumulative_distances, kept_range, path_points};
+
+    fn pt(lat: f64, lon: f64) -> String {
+        format!(r#"<trkpt lat="{lat}" lon="{lon}"><ele>200.5</ele><time>2025-06-01T12:00:00Z</time></trkpt>"#)
+    }
+
+    fn rpt(lat: f64, lon: f64) -> String {
+        format!(r#"<rtept lat="{lat}" lon="{lon}"/>"#)
+    }
+
+    fn doc(body: &str) -> String {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="StravaGPX" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>Ride</name></metadata>{body}</gpx>"#
+        )
+    }
+
+    /// Two tracks (the first with two segments) and one route, 0.001 deg apart.
+    fn multi() -> String {
+        let seg = |start: usize, n: usize| -> String {
+            (start..start + n).map(|i| pt(46.0 + i as f64 * 0.001, -87.0)).collect()
+        };
+        let route: String = (12..16).map(|i| rpt(46.0 + i as f64 * 0.001, -87.0)).collect();
+        doc(&format!(
+            "<trk><name>A</name><trkseg>{}</trkseg><trkseg>{}</trkseg></trk><trk><trkseg>{}</trkseg></trk><rte>{route}</rte>",
+            seg(0, 4),
+            seg(4, 4),
+            seg(8, 4)
+        ))
+    }
+
+    fn lats(xml: &str) -> Vec<f64> {
+        let gpx = parse_gpx_from_string(xml).unwrap();
+        path_points(&gpx).map(|p| p.point().y()).collect()
+    }
+
+    #[test]
+    fn route_preview_returns_unrounded_triples_in_path_order() {
+        let xml = doc(&format!("<trk><trkseg>{}{}</trkseg></trk>", pt(46.1234567, -87.7654321), pt(46.1244567, -87.7654321)));
+        let flat = route_preview(&xml).unwrap();
+
+        assert_eq!(flat.len(), 6);
+        assert_eq!(&flat[0..3], &[46.1234567, -87.7654321, 0.0]);
+        assert_eq!(flat[3], 46.1244567);
+        assert!((flat[5] - 111.2).abs() < 0.5, "distance was {}", flat[5]);
+    }
+
+    #[test]
+    fn route_preview_covers_tracks_then_routes() {
+        let flat = route_preview(&multi()).unwrap();
+        let preview_lats: Vec<f64> = flat.chunks(3).map(|c| c[0]).collect();
+        assert_eq!(preview_lats, lats(&multi()));
+        assert_eq!(preview_lats.len(), 16);
+        assert!(flat.chunks(3).map(|c| c[2]).collect::<Vec<_>>().windows(2).all(|w| w[1] >= w[0]));
+    }
+
+    #[test]
+    fn trimmed_round_trip_keeps_exactly_the_kept_range() {
+        let xml = multi();
+        let gpx = parse_gpx_from_string(&xml).unwrap();
+        let cum = cumulative_distances(&gpx);
+        let all = lats(&xml);
+
+        for (start, end) in [(0.0, 0.0), (150.0, 0.0), (0.0, 250.0), (500.0, 700.0), (1000.0, 300.0)] {
+            let (first, last) = kept_range(&cum, start, end).unwrap();
+            let compressed = reduce_compress_gpx_trimmed(&xml, start, end).unwrap();
+            let stored = decompress_gpx(&compressed).unwrap();
+
+            let expected: Vec<f64> = all[first..=last].iter().map(|v| (v * 1e5).round() / 1e5).collect();
+            assert_eq!(lats(&stored), expected, "trim {start}/{end}");
+            assert!(validate_gpx(&stored), "stored output must be valid GPX");
+        }
+    }
+
+    #[test]
+    fn trimming_drops_empty_segments_tracks_and_routes() {
+        let xml = multi();
+        // ~1667 m total; dropping 1000 m from the start removes all of track 1
+        let stored = decompress_gpx(&reduce_compress_gpx_trimmed(&xml, 1000.0, 0.0).unwrap()).unwrap();
+        let gpx = parse_gpx_from_string(&stored).unwrap();
+        assert_eq!(gpx.tracks.len(), 1);
+        assert_eq!(gpx.routes.len(), 1);
+
+        // dropping 500 m from the end removes the whole route and part of track 2
+        let stored = decompress_gpx(&reduce_compress_gpx_trimmed(&xml, 0.0, 500.0).unwrap()).unwrap();
+        let gpx = parse_gpx_from_string(&stored).unwrap();
+        assert!(gpx.routes.is_empty());
+        assert_eq!(gpx.tracks.len(), 2);
+    }
+
+    #[test]
+    fn route_only_files_are_reduced() {
+        let route: String = (0..5).map(|i| rpt(46.0 + i as f64 * 0.001, -87.0)).collect();
+        let stored = decompress_gpx(&reduce_compress_gpx(&doc(&format!("<rte><name>R</name>{route}</rte>"))).unwrap()).unwrap();
+        let gpx = parse_gpx_from_string(&stored).unwrap();
+        assert!(gpx.tracks.is_empty());
+        assert_eq!(gpx.routes[0].points.len(), 5);
+        assert!(!stored.contains("<name>"));
+    }
+
+    #[test]
+    fn untrimmed_reduce_matches_trimmed_with_zero() {
+        let xml = multi();
+        assert_eq!(
+            decompress_gpx(&reduce_compress_gpx(&xml).unwrap()).unwrap(),
+            decompress_gpx(&reduce_compress_gpx_trimmed(&xml, 0.0, 0.0).unwrap()).unwrap()
+        );
+    }
+
+    #[test]
+    fn prechecks_reject_obvious_non_gpx() {
+        assert!(precheck_gpx("hello").is_err());
+        assert!(precheck_gpx(r#"<?xml version="1.0"?><kml/>"#).is_err());
+        assert!(precheck_gpx(&"x".repeat(50_000_001)).is_err());
+        assert!(precheck_gpx("\u{feff}<?xml version=\"1.0\"?><gpx/>").is_ok());
+        assert!(!validate_gpx("<?xml version=\"1.0\"?><gpx><broken"));
+        assert!(validate_gpx(&multi()));
+    }
+}
