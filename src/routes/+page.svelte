@@ -112,7 +112,7 @@
 						reason={rendererReason}
 						fallback={rendererFallback}
 						perf={activeRenderer === 'maplibre' ? mapPerf : null}
-						label={dev ? 'dev only' : 'demo'}
+						label={data.demo ? 'demo mode' : 'dev only'}
 					/>
 				{/if}
 
