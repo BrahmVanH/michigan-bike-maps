@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 describe('modules imported by the upload form load during SSR', () => {
-	it.each(['./gpx', './trim', './publicRoutes', '$lib/wasm-loader', '$lib/config/gpx'])('%s', async (id) => {
+	it.each(['./gpx', './trim', './publicRoutes', '$lib/wasm-loader', '$lib/config/gpx', '$lib/routeSession.svelte'])('%s', async (id) => {
 		expect(typeof (globalThis as { window?: unknown }).window).toBe('undefined');
 		await expect(import(/* @vite-ignore */ id)).resolves.toBeDefined();
 	});

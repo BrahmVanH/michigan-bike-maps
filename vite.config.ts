@@ -38,7 +38,10 @@ export default defineConfig({
 		include: ['src/**/*.test.ts'],
 		environment: 'node',
 		restoreMocks: true,
-		unstubEnvs: true
+		unstubEnvs: true,
+		// Several suites re-import modules after vi.resetModules(); on a busy
+		// machine or CI runner that can exceed the 5 s default
+		testTimeout: 20_000
 	},
 	server: {
 		hmr: {

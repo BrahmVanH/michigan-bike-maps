@@ -18,6 +18,7 @@
 
 	let container: HTMLDivElement;
 	let map: LeafletMap | null = null;
+	let resizeObserver: ResizeObserver | null = null;
 	let layers: {
 		removedStart: Polyline;
 		kept: Polyline;
@@ -53,10 +54,20 @@
 			};
 
 			if (latlngs.length) map.fitBounds(L.latLngBounds(latlngs), { padding: [16, 16] });
+
+			// Re-measure when the container changes size, e.g. when the map
+			// page's upload card is hidden and shown again
+			resizeObserver = new ResizeObserver(() => {
+				if (!map || container.clientWidth === 0) return;
+				map.invalidateSize();
+				if (latlngs.length) map.fitBounds(L.latLngBounds(latlngs), { padding: [16, 16] });
+			});
+			resizeObserver.observe(container);
 		})();
 
 		return () => {
 			cancelled = true;
+			resizeObserver?.disconnect();
 			map?.remove();
 			map = null;
 		};
@@ -86,7 +97,7 @@
 
 <div
 	bind:this={container}
-	class="route-preview h-56 w-full overflow-hidden rounded-md border border-orange-700/30"
+	class="route-preview aspect-[25/14] w-full overflow-hidden rounded-md border border-orange-700/30"
 	role="img"
 	aria-label="Map preview of your route. Orange is what will be uploaded; grey dashed sections will be removed."
 ></div>

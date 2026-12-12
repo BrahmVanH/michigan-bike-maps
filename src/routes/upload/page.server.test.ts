@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
 import type { RequestEvent } from '@sveltejs/kit';
-import { gpxXml, line, simpleRide } from '../test/fixtures';
+import { gpxXml, line, simpleRide } from '../../test/fixtures';
 
 const mocks = vi.hoisted(() => ({
 	uploadGPXFile: vi.fn(),

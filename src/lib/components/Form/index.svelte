@@ -37,13 +37,18 @@
 	import type { s3Obj } from '@/types';
 	import { validateUploadedGpxFile } from '@/utils/gpx';
 	import { v4 as uuidv4 } from 'uuid';
+	import { cn } from '@/utils';
 
 	interface Props {
 		data: SuperValidated<Infer<FormSchema>>;
 		instructionsS3Objs: s3Obj[];
-		/** When set (form shown in the map's "Add a route" popover), shows a close button */
-		onClose?: () => void;
 		title?: string;
+		/** Extra classes for the card (e.g. a darker background over the map) */
+		class?: string;
+		/** Show "Loading your map..." after upload. Off when the form is already on the map. */
+		mapLoadingMessage?: boolean;
+		/** Called with true when the route preview appears and false when it goes away */
+		onPreviewChange?: (showing: boolean) => void;
 		setGpxString: (newGpxString: string) => void;
 		delayedSetGpxString: (newGpxString: string) => void;
 	}
@@ -56,8 +61,10 @@
 		instructionsS3Objs,
 		delayedSetGpxString,
 		setGpxString,
-		onClose,
-		title = 'Upload GPX Route'
+		title = 'Upload GPX Route',
+		class: className = '',
+		mapLoadingMessage = true,
+		onPreviewChange
 	}: Props = $props();
 
 	// Component state variables using Svelte 5 reactivity
@@ -83,6 +90,10 @@
 	let isProcessing = $state(false); // wasm is (re)building the upload file
 	let processSeq = 0; // ignores results from superseded slider changes
 	let wasmFailed = $state(false);
+
+	$effect(() => {
+		onPreviewChange?.(previewPoints.length > 0 && !uploadSuccess);
+	});
 
 	const maxTrim = $derived(maxTrimFor(previewPoints));
 	const routeLength = $derived(previewPoints.at(-1)?.dist ?? 0);
@@ -339,7 +350,7 @@
 
 	$effect(() => {
 		if (uploadSuccess && uploadedGpxString) {
-			showMapLoadingLoader = true;
+			showMapLoadingLoader = mapLoadingMessage;
 			delayedSetGpxString(uploadedGpxString);
 		}
 	});
@@ -364,26 +375,15 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 <DataPolicy bind:open={showDataDialog} />
 
 <div
-	class="my-auto h-min w-full max-w-md rounded-lg border border-orange-700/30 bg-black/30 p-6 shadow-xl backdrop-blur-sm"
+	class={cn(
+		'my-auto h-min w-full max-w-md rounded-lg border border-orange-700/30 bg-black/30 p-6 shadow-xl backdrop-blur-sm',
+		className
+	)}
 >
 	<div class="mb-4 flex items-center justify-between">
 		<h2 class="text-2xl font-light text-orange-400">{title}</h2>
 		<div class="flex items-center gap-2">
 			<DownloadGpxInstructions className={''} s3Imgs={instructionsS3Objs} />
-			{#if onClose}
-				<button
-					type="button"
-					onclick={onClose}
-					aria-label="Close"
-					class="rounded-md p-1 text-gray-400 hover:text-white focus:ring-2 focus:ring-orange-500/50 focus:outline-none"
-				>
-					<svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-						<path
-							d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"
-						/>
-					</svg>
-				</button>
-			{/if}
 		</div>
 	</div>
 
@@ -525,11 +525,12 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 							</div>
 						</div>
 
-						<!-- 
-												Hidden file inputs:
-												- gpxFile: The actual form input that gets submitted
-												- gpxFileHelper: Triggers the file browser dialog
-											-->
+						<!--
+							Hidden file inputs:
+							- gpxFile: the processed (trimmed, reduced) file that gets submitted
+							- gpxFileHelper: opens the browser's file picker. It must NOT have a
+							  `name`, or the browser submits the raw, untrimmed file too.
+						-->
 						<input
 							type="file"
 							id="gpxFile"
@@ -542,7 +543,6 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 						<input
 							type="file"
 							id="gpxFileHelper"
-							name="gpxFileHelper"
 							accept=".gpx"
 							class="hidden"
 							onchange={handleFileChange}
