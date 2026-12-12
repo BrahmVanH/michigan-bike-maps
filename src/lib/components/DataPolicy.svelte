@@ -101,7 +101,7 @@
                   <div>
                       <h3 class="text-base font-medium text-green-400">Privacy-First Processing</h3>
                       <p class="mt-1 text-sm text-gray-300">
-                          We automatically strip all personally identifiable information from your GPX files during processing.
+                          Before your route leaves your device, we strip out names, ride times, device details, and fitness data. You also choose how much of the start and end of your ride to hide.
                       </p>
                   </div>
               </div>
@@ -113,13 +113,13 @@
           </p>
           <ul class="space-y-2">
               <li class="text-gray-200">
-                  <strong class="text-orange-300">GPS Coordinates</strong>: Latitude and longitude points that define your route
+                  <strong class="text-orange-300">GPS Coordinates</strong>: Latitude and longitude points that define your route, rounded to about 1 metre
               </li>
               <li class="text-gray-200">
                   <strong class="text-orange-300">Elevation Data</strong>: Height information for terrain visualization (if present)
               </li>
               <li class="text-gray-200">
-                  <strong class="text-orange-300">Timestamps</strong>: Time data points for route sequencing (anonymized)
+                  <strong class="text-orange-300">Route Order</strong>: The order of the points along your route, with no dates or times
               </li>
               <li class="text-gray-200">
                   <strong class="text-orange-300">Route Geometry</strong>: The path structure for accurate map display
@@ -131,6 +131,12 @@
               Before storing any route data, our system automatically removes all personally identifiable information:
           </p>
           <ul class="space-y-2">
+              <li class="text-gray-200">
+                  <strong class="text-orange-300">Start and End of Your Ride</strong>: Whatever distance you choose to hide with the sliders before uploading
+              </li>
+              <li class="text-gray-200">
+                  <strong class="text-orange-300">Dates and Times</strong>: When your ride happened, including every timestamp in the file
+              </li>
               <li class="text-gray-200">
                   <strong class="text-orange-300">Personal Names</strong>: Any names, usernames, or identifiers
               </li>
@@ -173,7 +179,7 @@
           </p>
           <ul class="space-y-2">
               <li class="text-gray-200">
-                  <strong class="text-orange-300">Map Display</strong>: Showing bike routes on our interactive maps
+                  <strong class="text-orange-300">Map Display</strong>: Showing your route, with the start and end you chose to hide removed, on our public map that anyone can view
               </li>
               <li class="text-gray-200">
                   <strong class="text-orange-300">Route Discovery</strong>: Helping other cyclists find bike-friendly paths
@@ -190,7 +196,7 @@
           <div class="rounded-lg border border-orange-700/30 bg-orange-900/10 p-4">
               <ul class="space-y-2">
                   <li class="text-gray-200">
-                      <strong class="text-orange-300">No Personal Tracking</strong>: Since we strip all PII, routes cannot be traced back to individuals
+                      <strong class="text-orange-300">No Personal Tracking</strong>: We don't store your name, account, or ride times with your route. Use the sliders to hide where your ride starts and ends.
                   </li>
                   <li class="text-gray-200">
                       <strong class="text-orange-300">Community Benefit</strong>: Your contributions help build a comprehensive cycling resource for Michigan

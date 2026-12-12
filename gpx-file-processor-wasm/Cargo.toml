@@ -12,6 +12,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 flate2 = { version = "1.1.1", default-features = false, features = ["rust_backend"] }
+geo-types = "0.7"
 gpx = "0.10.0"
 image = "0.25.6"
 js-sys = "0.3.77"

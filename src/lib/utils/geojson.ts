@@ -1,24 +1,12 @@
-import GpxParser from 'gpxparser';
-import type { Feature, FeatureCollection, GeoJsonObject, Geometry, Position } from 'geojson';
+import type { Feature, FeatureCollection, GeoJsonObject, Geometry, LineString, Position } from 'geojson';
 import * as togeojson from '@mapbox/togeojson';
 import { MapThemeOptions, colorStopVariants } from '@/config/map';
 import { featureGroup, latLngBounds, Layer, polyline as polylineL, Polyline, type LatLng, type LatLngTuple } from 'leaflet';
 
 export type { FeatureCollection } from 'geojson';
 
-export const gpxToString = (gpxData: any) => {
-	const gpx = new GpxParser();
-	gpx.parse(gpxData);
-	const gpxString = gpx.xmlSource;
-	return gpxString;
-}
-
-export const getRouteCenter = (gpxRouteData: string) => {
-	const gpx = new GpxParser();
-	gpx.parse(gpxRouteData);
-	const positions = getGpxPositions(gpx);
-	return getCenterOfGpxRoute(positions);
-};
+/** Route stroke width in CSS pixels. Fractional values work with the canvas renderer. */
+const ROUTE_LINE_WEIGHT = 4.5;
 
 const getColorStopVariant = (mapTheme: MapThemeOptions) => {
 	switch (mapTheme) {
@@ -49,24 +37,6 @@ export const getGeoJsonRouteCenter = (routeCoordinates: number[][]) => {
 	return center;
 };
 
-const getCenterOfGpxRoute = (gpxPositions: number[][]) => {
-	const latitudes = gpxPositions.map((position) => position[0]);
-	const longitudes = gpxPositions.map((position) => position[1]);
-
-	const minLat = Math.min(...latitudes);
-	const maxLat = Math.max(...latitudes);
-	const minLon = Math.min(...longitudes);
-	const maxLon = Math.max(...longitudes);
-
-	const center = { lat: (maxLat + minLat) / 2, lng: (maxLon + minLon) / 2 };
-	return center;
-};
-
-const getGpxPositions = (gpxData: GpxParser) => {
-	const points = gpxData.tracks[0].points;
-	const positions = points.map((point) => [point.lat, point.lon]);
-	return positions;
-};
 
 export const convertGpxStringToGeoJson = (gpxString: string) => {
 	const parser = new DOMParser();
@@ -237,7 +207,7 @@ export function createGpxRouteGroup(
 
 				const polyline = polylineL([prevCoord, coord], {
 					color: color,
-					weight: 5,
+					weight: ROUTE_LINE_WEIGHT,
 					opacity,
 					className: 'elevation-line'
 				});
@@ -275,4 +245,36 @@ export function createGpxRouteGroup(
 	});
 
 	return routeGroup;
+}
+
+/** Imports Leaflet, so only use from client-only code (the lazily loaded map). */
+export async function getGpxRouteAndCenterFromString(gpxString: string) {
+  try {
+    const featureCollection = await convertGpxStringToGeoJson(gpxString);
+
+    const routeFeature = featureCollection.features.find(
+      (feature: Feature<Geometry>) => feature.geometry.type === 'LineString'
+    ) as Feature<LineString>;
+
+    if (!routeFeature) {
+      throw new Error('No valid route found in GPX file');
+    }
+
+    const routeCoordinates = routeFeature.geometry.coordinates;
+
+    if (!routeCoordinates) {
+      throw new Error('No route coordinates found in GeoJSON file');
+    }
+    // const geoJsonRouteData = convertToGeoJson(gpxRouteData);
+    // const routeCenter = getRouteCenter(gpxRouteData);
+
+    const routeCenter = getGeoJsonRouteCenter(routeCoordinates);
+    
+    // downloadGeoJSONasSVG(geoJsonRouteData, "my-map.svg");
+
+    return { routeFeature, routeCenter };
+  } catch (err: any) {
+    // console.error('Error in getting gpx route and center from gpx string: ', err);
+    throw new Error(`Error in getting gpx route and center from gpx string: ${err}`);
+  }
 }

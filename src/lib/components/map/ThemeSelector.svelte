@@ -115,7 +115,7 @@
 	:global(.theme-selector.active) {
 		opacity: 1 !important;
 	}
-	.theme-selector label {
+	.theme-selector :global(label) {
 		font-weight: bold;
 		margin-right: 8px;
 		color: rgb(251, 146, 60);

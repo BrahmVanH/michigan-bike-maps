@@ -2,8 +2,6 @@
 	import { browser } from '$app/environment';
 	import { onMount } from 'svelte';
 
-	// Your Google Analytics ID
-	const GA_ID = 'G-895GM9HCBS'; // Updated to match your actual ID
 
 	// Types for consent settings
 	interface ConsentSettings {
@@ -84,44 +82,3 @@
 		}
 	});
 </script>
-
-<svelte:head>
-	<!-- Initialize dataLayer first -->
-	<script nonce="%sveltekit.nonce%">
-		window.dataLayer = window.dataLayer || [];
-		function gtag() {
-			dataLayer.push(arguments);
-		}
-
-		// Set default consent immediately (restrictive)
-		gtag('consent', 'default', {
-			functionality_storage: 'granted',
-			security_storage: 'granted',
-			analytics_storage: 'denied',
-			ad_personalization: 'denied',
-			ad_storage: 'denied',
-			ad_user_data: 'denied',
-			personalization_storage: 'denied'
-		});
-
-		// Make gtag globally available
-		window.gtag = gtag;
-	</script>
-
-	<!-- Load Google Analytics script -->
-	<script async defer src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} nonce="%sveltekit.nonce%"></script>
-
-	<!-- Configure Google Analytics after script loads -->
-	<script nonce="%sveltekit.nonce%">
-		// Wait for the gtag script to load, then configure
-		window.addEventListener('load', function () {
-			if (window.gtag) {
-				gtag('js', new Date());
-				gtag('config', 'G-895GM9HCBS', {
-					anonymize_ip: true,
-					cookie_flags: 'SameSite=Strict;Secure'
-				});
-			}
-		});
-	</script>
-</svelte:head>

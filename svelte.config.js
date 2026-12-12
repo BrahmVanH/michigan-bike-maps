@@ -13,6 +13,7 @@ const config = {
 		csp: {
 			mode: 'auto', // This generates nonces automatically
 			directives: {
+				'default-src': ['self'],
 				'script-src': [
 					'self',
 					'wasm-unsafe-eval',
@@ -35,13 +36,16 @@ const config = {
 					'self',
 					'blob:',
 					'https://www.google-analytics.com',
+					'https://*.google-analytics.com',
 					'https://analytics.google.com',
 					'https://www.googletagmanager.com',
 					'https://api.iconify.design',
 					'https://api.unisvg.com',
 					'https://api.simplesvg.com',
 					'https://*.opentopography.org',
-					"https://*.maptiler.com"
+					"https://*.maptiler.com",
+					// Public route files, fetched with presigned URLs (bucket is in us-east-2)
+					'https://*.s3.us-east-2.amazonaws.com'
 
 
 				],

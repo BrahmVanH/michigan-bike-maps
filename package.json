@@ -12,10 +12,15 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"format": "prettier --write .",
 		"lint": "prettier --check .",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"test:rust": "cargo test --manifest-path gpx-file-processor-wasm/Cargo.toml",
 		"modulize-wasm": "node ./gpx-file-processor-wasm/modulize.js",
 		"wasm": "wasm-pack build ./gpx-file-processor-wasm --target web --release --out-dir ../static/wasm && npm run modulize-wasm",
 		"modulize-wasm:netlify": "node ./gpx-file-processor-wasm/modulize.js netlify",
-		"wasm:netlify": "cd gpx-file-processor-wasm && wasm-pack build --target web --release && cd .. && npm run modulize-wasm:netlify"
+		"wasm:netlify": "cd gpx-file-processor-wasm && wasm-pack build --target web --release && cd .. && npm run modulize-wasm:netlify",
+		"check-build-test": "npm run check && npm run build && npm run test",
+		"check-build-test-full": "npm run test:rust && cargo build --manifest-path gpx-file-processor-wasm/Cargo.toml && npm run wasm && npm run check && npm run build &&  npm run test"
 	},
 	"devDependencies": {
 		"@iconify/svelte": "^5.0.1",
@@ -31,9 +36,11 @@
 		"@types/geojson": "^7946.0.16",
 		"@types/leaflet": "^1.9.20",
 		"@types/node": "^24.3.0",
+		"@wasm-tool/rollup-plugin-rust": "^3.0.5",
 		"bits-ui": "^2.9.3",
 		"clsx": "^2.1.1",
 		"formsnap": "^2.0.1",
+		"happy-dom": "^18.0.1",
 		"prettier": "^3.6.2",
 		"prettier-plugin-svelte": "^3.4.0",
 		"prettier-plugin-tailwindcss": "^0.6.14",
@@ -48,10 +55,10 @@
 		"typescript": "^5.9.2",
 		"vaul-svelte": "^1.0.0-next.7",
 		"vite": "^7.1.2",
-		"@wasm-tool/rollup-plugin-rust": "^3.0.5"
-
+		"vitest": "^3.2.4"
 	},
 	"dependencies": {
+		"@aws-sdk/client-dynamodb": "^3.864.0",
 		"@aws-sdk/client-s3": "^3.864.0",
 		"@aws-sdk/s3-request-presigner": "^3.864.0",
 		"@mapbox/togeojson": "^0.16.2",
@@ -59,11 +66,15 @@
 		"@maptiler/leaflet-maptilersdk": "^4.1.0",
 		"@poppanator/sveltekit-svg": "^5.0.1",
 		"@qwik.dev/partytown": "^0.11.2",
-		"gpxparser": "^3.0.8",
 		"leaflet": "^1.9.4",
 		"leaflet-edgebuffer": "^1.0.7",
 		"sveltekit-rate-limiter": "^0.7.0",
 		"uuid": "^11.1.0",
 		"vite-plugin-wasm-pack": "^0.1.12"
+	},
+	"allowScripts": {
+		"@tailwindcss/oxide@4.1.12": true,
+		"esbuild@0.25.9": true,
+		"sharp@0.34.3": true
 	}
 }

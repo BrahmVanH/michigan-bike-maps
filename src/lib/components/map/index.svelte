@@ -1,6 +1,3 @@
-<script module lang="ts">
-</script>
-
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import {
@@ -15,68 +12,115 @@
 
 	import { MapStyleVariant } from '@maptiler/client';
 
-	import { createGpxRouteGroup } from '$lib/utils/geojson';
+	import { createGpxRouteGroup, getGpxRouteAndCenterFromString } from '$lib/utils/geojson';
 
-	import type { GeoJsonObject } from 'geojson';
-
-	// import devGpxString from '$lib/test-data/Afternoon_Ride.gpx?raw';
 	import { initialMapCenter, mapThemeOptions, MapThemeOptions } from '@/config/map';
 	import ThemeSelector from './ThemeSelector.svelte';
-	import { getGpxRouteAndCenterFromString } from '@/utils/gpx';
 	import { createNewMapTilerLayer } from '@/utils/maptiler';
 
-	let { gpxString }: { gpxString: string } = $props();
-	// let { gpxString = devGpxString }: { gpxString?: string } = $props();
-
-	// import geoJsonFile from '../data/geo/bareback-to-slackey.geojson?raw';
+	/**
+	 * GPX strings to draw. Append-only: new entries are drawn as they arrive.
+	 * `focus` is the index of the route to fly to (the visitor's own upload);
+	 * with no focus the map fits all routes.
+	 */
+	let {
+		routes,
+		focus = null,
+		settled = true
+	}: {
+		routes: string[];
+		focus?: number | null;
+		/** False while routes are still downloading; fit-all waits for true. */
+		settled?: boolean;
+	} = $props();
 
 	let map: Map;
 	let mapElement: HTMLElement;
 	let selectedTheme = $state(MapThemeOptions.default);
-	let currentMaptilerLayer = $state<LayerL | null>(null);
-	let currentGpxRouteLayer = $state<FeatureGroup<any> | null>(null);
-	// let leaflet = $state<any>(null);
+	let currentMaptilerLayer: LayerL | null = null;
+	let routeLayers: FeatureGroup<any>[] = []; // index matches `routes`
+	let drawnCount = 0; // routes claimed for drawing (set before the async work)
+	let drawing = false;
+	let introDone = $state(false);
+	let lastFramedFocus: number | null = null;
+	let fittedAll = false;
 
-	onMount(async () => {
-		if (mapElement) {
-			initMap();
-			mapElement.offsetHeight;
-			const mapControlZoomEl = document.querySelector('.leaflet-control-zoom');
-			const mapControlAttrEl = document.querySelector('.leaflet-control-attribution');
+	const timers: ReturnType<typeof setTimeout>[] = [];
+	const later = (fn: () => void, ms: number) => timers.push(setTimeout(fn, ms));
 
-			setTimeout(() => mapControlAttrEl?.classList.add('active'), 9000);
-			setTimeout(() => mapControlZoomEl?.classList.add('active'), 6000);
+	onMount(() => {
+		initMap();
+		mapElement.offsetHeight;
+		const mapControlZoomEl = document.querySelector('.leaflet-control-zoom');
+		const mapControlAttrEl = document.querySelector('.leaflet-control-attribution');
 
-			setTimeout(() => mapElement.classList.add('active'), 200);
-			setTimeout(() => {
-				addRouteToMap(gpxString, true);
-			}, 3000);
-			mapElement.classList.add('active');
-		}
+		later(() => mapControlAttrEl?.classList.add('active'), 9000);
+		later(() => mapControlZoomEl?.classList.add('active'), 6000);
+		later(() => mapElement.classList.add('active'), 200);
+		// Short pause so the base map is visible before routes appear
+		later(() => (introDone = true), focus === null ? 800 : 3000);
+		mapElement.classList.add('active');
+
+		return () => {
+			timers.forEach(clearTimeout);
+			map?.remove();
+		};
+	});
+
+	$effect(() => {
+		// Track both so new routes and a new focus each trigger a pass
+		void routes.length;
+		void focus;
+		void settled;
+		if (introDone) drawPending();
 	});
 
 	function setSelectedTheme(themeName: MapThemeOptions) {
 		selectedTheme = themeName;
 	}
 
-	async function addBaseMap() {
+	async function drawPending() {
+		if (drawing) return;
+		drawing = true;
 		try {
-			setMapTheme(selectedTheme);
-			setGpxRouteStyle();
-		} catch (err) {
-			// console.error(err);
+			while (drawnCount < routes.length) {
+				const index = drawnCount++;
+				// Only the visitor's own route fades in; bulk routes appear at once
+				await drawRoute(index, index === focus);
+			}
+		} finally {
+			drawing = false;
 		}
+		frame();
 	}
 
-	async function addRouteToMap(gpxString: string, fadeIn: boolean) {
-		const { routeFeature, routeCenter } = await getGpxRouteAndCenterFromString(gpxString);
-
-		addGpxRoute(routeFeature, fadeIn);
-		updateMapCenter(routeCenter as LatLng);
+	/** Fly to the focused route once it's drawn, otherwise fit everything. */
+	function frame() {
+		if (focus !== null && routeLayers[focus]) {
+			if (lastFramedFocus === focus) return;
+			lastFramedFocus = focus;
+			map.flyToBounds(routeLayers[focus].getBounds(), { padding: [48, 48], maxZoom: 14 });
+			return;
+		}
+		if (focus !== null) return;
+		if (!settled || fittedAll) return;
+		fittedAll = true;
+		const bounds = routeLayers.filter(Boolean).reduce<ReturnType<FeatureGroup['getBounds']> | null>(
+			(acc, layer) => (acc ? acc.extend(layer.getBounds()) : layer.getBounds()),
+			null
+		);
+		if (bounds?.isValid()) map.flyToBounds(bounds, { padding: [32, 32], maxZoom: 13 });
 	}
 
-	function updateMapCenter(center: LatLng) {
-		map.flyTo(center, 13);
+	async function drawRoute(index: number, fadeIn: boolean) {
+		try {
+			const { routeFeature } = await getGpxRouteAndCenterFromString(routes[index]);
+			const group = createGpxRouteGroup(routeFeature, fadeIn, selectedTheme);
+			group.addTo(map);
+			routeLayers[index] = group;
+		} catch (err) {
+			console.error('Could not draw route', err);
+		}
 	}
 
 	async function setMapTheme(theme: MapThemeOptions) {
@@ -103,7 +147,7 @@
 			maxZoom: 20,
 
 			attribution:
-				'Map data: © OpenStreetMap contributors, SRTM | Map style: © OpenTopoMap (CC-BY-SA)',
+				'Map data: Ac OpenStreetMap contributors, SRTM | Map style: Ac OpenTopoMap (CC-BY-SA)',
 			className: 'leaflet-tile-container'
 		});
 
@@ -111,29 +155,24 @@
 		currentMaptilerLayer = topoLayer;
 	}
 
-	function addGpxRoute(geoJsonData: GeoJsonObject, fadeIn: boolean) {
-		const routeGroup = createGpxRouteGroup(geoJsonData, fadeIn, selectedTheme);
-		routeGroup.addTo(map);
-		currentGpxRouteLayer = routeGroup;
-	}
-
+	/** Redraws every route in the newly selected theme's colours, without moving the map. */
 	async function setGpxRouteStyle() {
-		if (currentGpxRouteLayer) {
-			map.removeLayer(currentGpxRouteLayer);
-			currentGpxRouteLayer = null;
+		routeLayers.forEach((layer) => layer && map.removeLayer(layer));
+		routeLayers = [];
+		for (let i = 0; i < drawnCount; i++) {
+			await drawRoute(i, false);
 		}
-		addRouteToMap(gpxString, false);
 	}
 
-	async function initMap() {
+	function initMap() {
 		try {
 			map = mapConstructor(mapElement, {
 				renderer: createCanvas({ padding: 0.5 })
 			}).setView(initialMapCenter, 17);
 
-			addBaseMap();
+			setMapTheme(selectedTheme);
 		} catch (err) {
-			// console.error(err);
+			console.error('Could not create map', err);
 		}
 	}
 
@@ -142,21 +181,25 @@
 	}
 </script>
 
-<div bind:this={mapElement} class="map"></div>
+<div class="map-shell">
+	<div bind:this={mapElement} class="map"></div>
+	<ThemeSelector {selectedTheme} {setSelectedTheme} {setMapTheme} {setGpxRouteStyle} />
+</div>
 
 <svelte:window on:resize={resizeMap} />
-<ThemeSelector {selectedTheme} {setSelectedTheme} {setMapTheme} {setGpxRouteStyle} />
 
 <style>
-	.map {
-		height: 800px;
+	/* Fill whatever box the parent gives us (the page makes it the viewport) */
+	.map-shell {
+		position: relative;
 		width: 100%;
-		z-index: 500;
+		height: 100%;
 	}
 
-	div {
-		width: 100vw;
-		height: 100vh;
+	.map {
+		position: absolute;
+		inset: 0;
+		z-index: 500;
 	}
 
 	/* These globals ensure the black background shows up */
@@ -178,11 +221,6 @@
 
 	:global(.leaflet-tile-container) {
 		filter: grayscale(100%) invert(100%);
-		/* filter:	brightness(0.6) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3) brightness(0.7); */
-
-		/* Desaturates and inverts colors */
-		/* You might need further adjustments for brightness/contrast */
-		/* filter: grayscale(100%) brightness(50%) contrast(150%); */
 	}
 
 	:global(.leaflet-control-zoom) {
@@ -204,11 +242,12 @@
 		color: white !important;
 	}
 
-	:global(.leaflet-control-zoom.active) {
-		opacity: 1 !important;
-	}
+	/* Slide the controls into place as they fade in. Without resetting the
+	   transform they stayed 20px high and the zoom control was clipped. */
+	:global(.leaflet-control-zoom.active),
 	:global(.leaflet-control-attribution.active) {
 		opacity: 1 !important;
+		transform: none;
 	}
 
 	:global(.elevation-line) {

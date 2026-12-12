@@ -124,6 +124,42 @@ export async function reduceCompressGpx(gpxString: string) {
   }
 }
 
+/**
+ * Reduces and compresses a GPX string after trimming metres off the start/end.
+ * Throws with the reducer's own message (e.g. "Trimmed route is too short").
+ */
+export async function reduceCompressGpxTrimmed(
+  gpxString: string,
+  trimStartM: number,
+  trimEndM: number
+): Promise<Uint8Array<ArrayBuffer>> {
+  const module = await loadWasmModule();
+  if (!module?.reduce_compress_gpx_trimmed) throw new Error('Route processor not available');
+  try {
+    return module.reduce_compress_gpx_trimmed(gpxString, trimStartM, trimEndM);
+  } catch (error) {
+    throw new Error(typeof error === 'string' ? error : 'Failed to process GPX data.');
+  }
+}
+
+/** Flat [lat, lon, distM, ...] route geometry for the upload preview. */
+export async function routePreview(gpxString: string): Promise<Float64Array> {
+  const module = await loadWasmModule();
+  if (!module?.route_preview) throw new Error('Route processor not available');
+  try {
+    return module.route_preview(gpxString);
+  } catch (error) {
+    throw new Error(typeof error === 'string' ? error : 'Failed to read GPX route.');
+  }
+}
+
+/** Decompresses gzipped GPX bytes produced by the reducer back to XML. */
+export async function decompressGpx(bytes: Uint8Array): Promise<string> {
+  const module = await loadWasmModule();
+  if (!module?.decompress_gpx) throw new Error('Route processor not available');
+  return module.decompress_gpx(bytes);
+}
+
 
 /**
  * Safely converts GeoTIFF to Jpeg using the WASM module

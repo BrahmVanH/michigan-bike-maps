@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { enhancedImages } from '@sveltejs/enhanced-img';
@@ -8,10 +9,17 @@ import { partytownVite } from '@qwik.dev/partytown/utils';
 import path from 'path';
 import { visualizer } from 'rollup-plugin-visualizer';
 
+// Vitest only needs SvelteKit's resolver ($lib, $env, aliases). The other
+// plugins build wasm, copy partytown files, or process images.
+const isTest = !!process.env.VITEST;
+
 
 export default defineConfig({
-	plugins: [enhancedImages(), tailwindcss(), sveltekit(),
-	visualizer({ open: true, filename: 'stats.html', gzipSize: true, brotliSize: true }),
+	plugins: isTest ? [sveltekit()] : [enhancedImages(), tailwindcss(), sveltekit(),
+	// Bundle report only on demand: ANALYZE=1 npm run build
+	...(process.env.ANALYZE
+		? [visualizer({ open: true, filename: 'stats.html', gzipSize: true, brotliSize: true })]
+		: []),
 	partytownVite({
 		dest: path.join(__dirname, "static", "~partytown")
 	}), svg({
@@ -26,6 +34,12 @@ export default defineConfig({
 			]
 		}
 	}), wasmPack("./gpx-file-processor-wasm/")],
+	test: {
+		include: ['src/**/*.test.ts'],
+		environment: 'node',
+		restoreMocks: true,
+		unstubEnvs: true
+	},
 	server: {
 		hmr: {
 			overlay: true
