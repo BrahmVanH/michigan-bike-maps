@@ -7,7 +7,7 @@
 	import { routeSession as session } from '#lib/routeSession.svelte.ts';
 
 	let { data }: { data: PageData } = $props();
-	const { form, instructionsImgObjs } = data;
+	const { form, instructionsImgObjs, demo } = data;
 
 	/** Add the upload to this visit's map and go show it. */
 	function showOnMap(gpx: string) {
@@ -44,6 +44,7 @@
 		<Form
 			data={form}
 			instructionsS3Objs={instructionsImgObjs}
+			{demo}
 			delayedSetGpxString={delayedShowOnMap}
 			setGpxString={showOnMap}
 		/>

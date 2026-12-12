@@ -21,7 +21,7 @@
 	let lazyMap = $state<Promise<MapModule> | null>(null);
 	let usingMapLibre = false;
 
-	// For the dev-only renderer badge
+	// For the renderer badge (dev and demo mode only)
 	let activeRenderer = $state<MapRenderer | null>(null);
 	let rendererReason = $state<MapRendererReason>('ssr');
 	let rendererFallback = $state<string | null>(null);
@@ -103,15 +103,16 @@
 					focus={session.focus}
 					settled={session.publicStatus !== 'loading'}
 					onfail={handleMapFail}
-					onperf={dev ? (info) => (mapPerf = info) : undefined}
+					onperf={dev || data.demo ? (info) => (mapPerf = info) : undefined}
 				/>
 
-				{#if dev && activeRenderer}
+				{#if (dev || data.demo) && activeRenderer}
 					<RendererBadge
 						active={activeRenderer}
 						reason={rendererReason}
 						fallback={rendererFallback}
 						perf={activeRenderer === 'maplibre' ? mapPerf : null}
+						label={dev ? 'dev only' : 'demo'}
 					/>
 				{/if}
 
@@ -171,6 +172,7 @@
 				title="Share your ride"
 				class="max-w-none bg-black/80 p-4"
 				mapLoadingMessage={false}
+				demo={data.demo}
 				onPreviewChange={(showing) => (previewing = showing)}
 				delayedSetGpxString={addToMap}
 				setGpxString={addToMap}

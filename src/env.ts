@@ -6,6 +6,9 @@ import { defineEnvVars } from '@sveltejs/kit/env';
 export const variables = defineEnvVars({
 	RATE_LIMITER_SECRET: { schema: (input) => input },
 	RATE_LIMIT_TABLE: { schema: (input) => input },
+	// Portfolio demo: uploads are checked and shown on the map but never stored.
+	// Only the exact string "true" turns it on. See src/lib/server/demo.ts.
+	DEMO_MODE: { schema: (input) => input === 'true' },
 	AWS_REGION_PROD: { static: true },
 	AWS_ACCESS_KEY_ID_PROD: { static: true },
 	AWS_SECRET_ACCESS_KEY_PROD: { static: true },

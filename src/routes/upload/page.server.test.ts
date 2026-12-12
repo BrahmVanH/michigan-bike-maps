@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
 	uploadGPXFile: vi.fn(),
 	getPresignedUrlsforDirectory: vi.fn(),
 	checkUploadRateLimit: vi.fn(),
-	setupRateLimiter: vi.fn()
+	setupRateLimiter: vi.fn(),
+	demoMode: false
 }));
 
 // superforms' root export also pulls in its client code, which imports
@@ -23,6 +24,11 @@ vi.mock('$app/navigation', () => ({}));
 vi.mock('@/API', () => ({
 	uploadGPXFile: mocks.uploadGPXFile,
 	getPresignedUrlsforDirectory: mocks.getPresignedUrlsforDirectory
+}));
+vi.mock('#lib/server/demo.ts', () => ({
+	get demoMode() {
+		return mocks.demoMode;
+	}
 }));
 vi.mock('@/rateLimiter', () => ({
 	checkUploadRateLimit: mocks.checkUploadRateLimit,
@@ -51,6 +57,7 @@ beforeEach(() => {
 	mocks.checkUploadRateLimit.mockResolvedValue('ok');
 	mocks.uploadGPXFile.mockResolvedValue({ $metadata: { httpStatusCode: 200 } });
 	vi.stubEnv('DEV', false); // exercise the real upload path
+	mocks.demoMode = false;
 });
 
 describe('upload action: rate limiting', () => {
@@ -152,7 +159,57 @@ describe('upload action: storing files', () => {
 	});
 });
 
+describe('upload action: Michigan only', () => {
+	it('returns 400 with a plain message for a route outside Michigan', async () => {
+		const chicago = gpxXml({ tracks: [[line(20, { lat: 41.88, lon: -87.63 })]] });
+		const result = await run(postEvent(gzFile(chicago)));
+
+		expect(result.status).toBe(400);
+		expect(result.data.uploadResult.message).toMatch(/^This route looks like .*outside Michigan/);
+		expect(mocks.uploadGPXFile).not.toHaveBeenCalled();
+	});
+});
+
+describe('upload action: demo mode', () => {
+	beforeEach(() => {
+		mocks.demoMode = true;
+	});
+
+	it('runs every check but never writes to S3', async () => {
+		const result = await run(postEvent(gzFile(simpleRide())));
+
+		expect(result.uploadResult).toMatchObject({ success: true, s3Status: 200 });
+		expect(result.uploadResult.message).toMatch(/Demo mode/);
+		expect(result.uploadResult.fileName).toMatch(/^[0-9a-f-]{36}\.gpx\.gz$/);
+		expect(mocks.checkUploadRateLimit).toHaveBeenCalled();
+		expect(mocks.uploadGPXFile).not.toHaveBeenCalled();
+	});
+
+	it('still rate limits', async () => {
+		mocks.checkUploadRateLimit.mockResolvedValue('limited');
+		const result = await run(postEvent(gzFile(simpleRide())));
+		expect(result.status).toBe(429);
+	});
+
+	it('still enforces the 10MB limit and GPX validation', async () => {
+		const big = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'big.gpx');
+		expect((await run(postEvent(big))).status).toBe(400);
+		expect((await run(postEvent(rawFile('<?xml version="1.0"?><gpx></gpx>')))).status).toBe(400);
+		expect(mocks.uploadGPXFile).not.toHaveBeenCalled();
+	});
+});
+
 describe('load', () => {
+	it('tells the page whether demo mode is on', async () => {
+		const event = { url: new URL('https://michiganbikemaps.com/') } as unknown as RequestEvent;
+		mocks.getPresignedUrlsforDirectory.mockResolvedValue([]);
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		expect(((await load(event as any)) as any).demo).toBe(false);
+		mocks.demoMode = true;
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		expect(((await load(event as any)) as any).demo).toBe(true);
+	});
+
 	it('sets the rate-limit cookie and survives S3 listing failures', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		mocks.getPresignedUrlsforDirectory.mockRejectedValue(new Error('S3 down'));

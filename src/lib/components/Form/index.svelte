@@ -38,6 +38,10 @@
 	import { validateUploadedGpxFile } from '@/utils/gpx';
 	import { v4 as uuidv4 } from 'uuid';
 	import { cn } from '@/utils';
+	import { routeIsInMichigan } from '#lib/utils/michigan.ts';
+	import { OUTSIDE_MICHIGAN_MESSAGE } from '#lib/config/michigan.ts';
+	// Trimmed, timestamp-free copy of a Marquette ride, offered in demo mode
+	import sampleRideUrl from '#lib/data/sample-ride.gpx?url';
 
 	interface Props {
 		data: SuperValidated<Infer<FormSchema>>;
@@ -49,6 +53,8 @@
 		mapLoadingMessage?: boolean;
 		/** Called with true when the route preview appears and false when it goes away */
 		onPreviewChange?: (showing: boolean) => void;
+		/** Demo mode (DEMO_MODE=true): uploads aren't stored, and a sample ride is offered */
+		demo?: boolean;
 		setGpxString: (newGpxString: string) => void;
 		delayedSetGpxString: (newGpxString: string) => void;
 	}
@@ -64,7 +70,8 @@
 		title = 'Upload GPX Route',
 		class: className = '',
 		mapLoadingMessage = true,
-		onPreviewChange
+		onPreviewChange,
+		demo = false
 	}: Props = $props();
 
 	// Component state variables using Svelte 5 reactivity
@@ -82,6 +89,7 @@
 	let wasmLoaded = $state(false); // Whether the WebAssembly module has loaded
 	let showDataDialog = $state(false);
 	let showMapLoadingLoader = $state(false);
+	let sampleLoading = $state(false);
 
 	// Route preview + privacy trimming
 	let originalGpxText = $state.raw(''); // validated GPX text, never uploaded as-is
@@ -131,7 +139,9 @@
 			if (result.type === 'success') {
 				// Set success state
 				uploadSuccess = true;
-				uploadMessage = 'Thank you! Your GPX route was successfully uploaded.';
+				uploadMessage = demo
+					? "This is a demo, so your route isn't saved. It'll be gone when you leave the page."
+					: 'Thank you! Your GPX route was successfully uploaded.';
 
 				// Clear file input
 				selectedFileName = '';
@@ -188,7 +198,7 @@
 	 *
 	 * @param files - The FileList from the file input or drop event
 	 */
-	async function processFiles(files: FileList | null) {
+	async function processFiles(files: ArrayLike<File> | null) {
 		if (!files || files.length === 0) {
 			selectedFileName = '';
 			isValid = false;
@@ -233,7 +243,15 @@
 		// is never uploaded: if the route processor can't run, upload is blocked.
 		try {
 			originalGpxText = fileContent;
-			previewPoints = unpackPreview(await routePreview(fileContent));
+			const points = unpackPreview(await routePreview(fileContent));
+			// The server checks this too; checking here saves a wasted upload
+			if (!routeIsInMichigan(points)) {
+				originalGpxText = '';
+				isValid = false;
+				uploadMessage = OUTSIDE_MICHIGAN_MESSAGE;
+				return;
+			}
+			previewPoints = points;
 			trimStart = 0;
 			trimEnd = 0;
 			uploadMessage = '';
@@ -298,6 +316,42 @@
 		});
 	}
 
+	/** Demo mode: run the bundled sample ride through the same steps as a chosen file. */
+	async function loadSampleRide() {
+		sampleLoading = true;
+		try {
+			const res = await fetch(sampleRideUrl);
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			const file = new File([await res.blob()], 'sample-ride.gpx', {
+				type: 'application/gpx+xml'
+			});
+			await processFiles([file]);
+		} catch (error) {
+			console.error('Could not load the sample ride', error);
+			uploadMessage = "The sample ride couldn't be loaded. Please try again.";
+		} finally {
+			sampleLoading = false;
+		}
+	}
+
+	/**
+	 * Clicking the drop zone opens the file picker. Links and buttons inside it
+	 * do their own thing (a label already opens the picker, so handling it
+	 * here too would open it twice).
+	 */
+	function handleZoneClick(event: MouseEvent) {
+		if ((event.target as HTMLElement).closest('label, button, input')) return;
+		helperInputRef?.click();
+	}
+
+	function handleZoneKeydown(event: KeyboardEvent) {
+		if (event.target !== event.currentTarget) return;
+		if (event.key === 'Enter' || event.key === ' ') {
+			event.preventDefault();
+			helperInputRef?.click();
+		}
+	}
+
 	/**
 	 * Drag and drop event handlers
 	 * These functions manage the visual state of the drop zone and handle file drops
@@ -340,6 +394,7 @@
 		uploadMessage = wasmFailed ? uploadMessage : '';
 		selectedFileName = '';
 		processedFileName = '';
+		showFullProcessedName = false;
 		originalGpxText = '';
 		uploadedGpxString = '';
 		previewPoints = [];
@@ -392,6 +447,14 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 		</div>
 	</div>
 
+	{#if demo}
+		<p
+			class="mb-4 rounded-md border border-orange-700/30 bg-orange-950/30 px-3 py-2 text-xs text-gray-300"
+		>
+			Demo: your route is shown on the map but not saved.
+		</p>
+	{/if}
+
 	<!-- Success state displayed after successful upload -->
 	{#if uploadSuccess}
 		<div class="space-y-6">
@@ -414,9 +477,13 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 					</svg>
 				</div>
 				<!-- Success message -->
-				<h3 class="mb-2 text-xl font-medium text-green-400">Upload Successful!</h3>
+				<h3 class="mb-2 text-xl font-medium text-green-400">
+					{demo ? 'Your route is on the map' : 'Upload Successful!'}
+				</h3>
 				<p class="text-gray-300">{uploadMessage}</p>
-				<p class="mt-3 text-sm text-gray-400">Thank you for contributing to our project!</p>
+				{#if !demo}
+					<p class="mt-3 text-sm text-gray-400">Thank you for contributing to our project!</p>
+				{/if}
 			</div>
 
 			<!-- Button to reset form and upload another file -->
@@ -427,7 +494,7 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 							focus:ring-orange-500/50 focus:ring-offset-1 focus:outline-none"
 				onclick={resetForm}
 			>
-				Upload Another Route
+				{demo ? 'Try Another Route' : 'Upload Another Route'}
 			</button>
 		</div>
 		<!-- Map loading message with purposeful delay -->
@@ -456,13 +523,16 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 					<div
 						role="button"
 						tabindex="0"
-						class="mt-1 flex flex-col items-center justify-center rounded-md border border-orange-700/40 p-6 transition-colors
+						aria-label={selectedFileName ? 'Choose a different GPX file' : 'Choose a GPX file'}
+						class="mt-1 flex cursor-pointer flex-col items-center justify-center rounded-md border border-orange-700/40 p-6 transition-colors
 											{isDragging ? 'border-orange-500 bg-orange-900/20' : 'hover:border-orange-500/60'} 
 											{!isValid && selectedFileName ? 'border-red-500 bg-red-900/20' : ''}"
 						ondragenter={handleDragEnter}
 						ondragover={handleDragOver}
 						ondragleave={handleDragLeave}
 						ondrop={handleDrop}
+						onclick={handleZoneClick}
+						onkeydown={handleZoneKeydown}
 					>
 						<div class="flex flex-col items-center justify-center text-center">
 							<!-- File upload icon that changes color based on drag/validity state -->
@@ -488,7 +558,7 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 								{#if isDragging}
 									<p>Drop your GPX file here</p>
 								{:else if selectedFileName && !isValid}
-									<p>We couldn't use that file. Please select a .gpx file</p>
+									<p>We couldn't use that file.</p>
 									<span class="mt-1">
 										<label
 											for="gpxFileHelper"
@@ -503,9 +573,22 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 										>
 									</span>
 								{:else if selectedFileName}
-									<p class="mx-1">
+									<p class="mx-1 break-all">
 										Your file: {selectedFileName}
 									</p>
+									<span class="mt-1">
+										<label
+											for="gpxFileHelper"
+											class="cursor-pointer text-orange-400 hover:text-orange-300"
+											>Choose a different file</label
+										>
+										or
+										<button
+											type="button"
+											class="text-orange-400 underline hover:text-orange-300"
+											onclick={resetForm}>remove it</button
+										>
+									</span>
 								{:else}
 									<span
 										>Drop your GPX file here, or <label
@@ -520,6 +603,7 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 										<div class="flex">
 											<p>{processedFileName.split('').slice(0, 13).join('')}</p>
 											<button
+												type="button"
 												class="content"
 												onclick={() => {
 													showFullProcessedName = true;
@@ -539,6 +623,18 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 								{/if}
 								{#if !selectedFileName}
 									<p class="mt-1 text-xs text-gray-400">GPX files only (max 10MB)</p>
+									{#if demo}
+										<button
+											type="button"
+											class="mt-3 text-orange-400 underline hover:text-orange-300 disabled:opacity-60"
+											onclick={loadSampleRide}
+											disabled={sampleLoading || wasmFailed}
+										>
+											{sampleLoading
+												? 'Loading the sample ride...'
+												: 'No GPX file? Try a sample ride'}
+										</button>
+									{/if}
 								{/if}
 							</div>
 						</div>
