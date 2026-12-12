@@ -137,3 +137,25 @@ describe('prepareGpxForStorage: rejected uploads', () => {
 		expectRejected(buf(xml), /too many points/);
 	});
 });
+
+describe('prepareGpxForStorage: Michigan only', () => {
+	const ride = (pts: { lat: number; lon: number }[]) => buf(gpxXml({ tracks: [[pts]] }));
+
+	it('rejects a route ridden outside Michigan, with a code the action can show as-is', () => {
+		const result = prepareGpxForStorage(ride(line(20, { lat: 41.88, lon: -87.63 }))); // Chicago
+		expect(result).toMatchObject({ ok: false, code: 'outside-michigan' });
+		if (!result.ok) expect(result.error).toMatch(/outside Michigan/);
+	});
+
+	it('accepts a ride that is half in Wisconsin', () => {
+		const mi = line(10, { lat: 45.11, lon: -87.62 }); // Menominee
+		const wi = line(10, { lat: 45.05, lon: -87.75 }); // Peshtigo, WI
+		expect(prepareGpxForStorage(ride([...mi, ...wi])).ok).toBe(true);
+	});
+
+	it('rejects a ride that is mostly in Wisconsin', () => {
+		const mi = line(4, { lat: 45.11, lon: -87.62 });
+		const wi = line(16, { lat: 45.05, lon: -87.75 });
+		expect(prepareGpxForStorage(ride([...mi, ...wi])).ok).toBe(false);
+	});
+});

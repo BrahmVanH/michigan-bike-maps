@@ -12,6 +12,7 @@ import { checkUploadRateLimit, setupRateLimiter } from '@/rateLimiter';
 import { prepareGpxForStorage } from '#lib/server/gpx.ts';
 import { maxUploadSize } from '#lib/config/gpx.ts';
 import type { s3Obj } from '@/types';
+import { demoMode } from '#lib/server/demo.ts';
 
 export const uploadLoad = (async (event) => {
 	// Sets the signed cookie the cookie rate limiter checks on submit
@@ -28,7 +29,7 @@ export const uploadLoad = (async (event) => {
 	}
 
 	const form = await superValidate(zod(formSchema));
-	return { form, instructionsImgObjs };
+	return { form, instructionsImgObjs, demo: demoMode };
 }) satisfies ServerLoad;
 
 export const uploadActions = {
@@ -68,15 +69,17 @@ export const uploadActions = {
 
 		const prepared = prepareGpxForStorage(Buffer.from(await gpxFile.arrayBuffer()));
 		if (!prepared.ok) {
-			return fail(400, {
-				form,
-				uploadResult: { success: false, message: `Invalid GPX file: ${prepared.error}` }
-			});
+			const message =
+				prepared.code === 'outside-michigan'
+					? prepared.error
+					: `Invalid GPX file: ${prepared.error}`;
+			return fail(400, { form, uploadResult: { success: false, message } });
 		}
 
 		const fileName = uuidv4() + '.gpx.gz';
 
-		if (import.meta.env.DEV || import.meta.env.MODE === 'prev') {
+		// Dev, preview and demo mode stop here: same response, nothing stored
+		if (demoMode || import.meta.env.DEV || import.meta.env.MODE === 'prev') {
 			return {
 				form,
 				uploadResult: {
@@ -84,7 +87,9 @@ export const uploadActions = {
 					fileName,
 					size: prepared.body.length,
 					format: prepared.format,
-					message: 'Mock file upload to S3 successfully executed',
+					message: demoMode
+						? 'Demo mode: file checked but not stored'
+						: 'Mock file upload to S3 successfully executed',
 					s3Status: 200
 				}
 			};

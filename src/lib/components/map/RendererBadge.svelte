@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * Dev-only badge saying which map renderer is running and why. The page
-	 * only renders it when `dev` is true, so it never ships to visitors.
+	 * Badge saying which map renderer is running and why. The page only
+	 * renders it in dev and in demo mode (DEMO_MODE=true).
 	 */
 	import { onMount } from 'svelte';
 	import type { MapPerfInfo, MapRenderer } from './types';
@@ -16,9 +16,11 @@
 		fallback: string | null;
 		/** MapLibre's slow-GPU state, once it has loaded. */
 		perf: MapPerfInfo | null;
+		/** Footer text, e.g. "dev only" or "demo". */
+		label?: string;
 	}
 
-	let { active, reason, fallback, perf }: Props = $props();
+	let { active, reason, fallback, perf, label = 'dev only' }: Props = $props();
 
 	const reasonText: Record<MapRendererReason, string> = {
 		ssr: 'server render',
@@ -69,7 +71,7 @@
 		</p>
 	{/if}
 	<p>hardware WebGL2: {yesNo(webgl2)} · WebGPU: {yesNo(webgpu)} (unused)</p>
-	<p class="dim">dev only</p>
+	<p class="dim">{label}</p>
 </div>
 
 <style>

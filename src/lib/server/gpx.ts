@@ -9,18 +9,21 @@
  * - content must look like a GPX document with at least one track/route point
  * - every track/route point needs numeric, in-range lat/lon
  * - DOCTYPE/ENTITY declarations and script-like content are rejected
+ * - at least half the points must be in Michigan (see config/michigan.ts)
  *
  * The server never parses the XML into a DOM or renders it, so these are
  * string/regex checks rather than a full XML parse.
  */
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { maxPoints, maxSize, reducedCreator, suspiciousPatterns } from '#lib/config/gpx.ts';
+import { OUTSIDE_MICHIGAN_MESSAGE } from '#lib/config/michigan.ts';
+import { enoughInMichigan, isInMichigan } from '#lib/utils/michigan.ts';
 
 export type GpxFormat = 'reduced-v1' | 'original';
 
 export type PreparedGpx =
 	| { ok: true; body: Buffer; format: GpxFormat; pointCount: number }
-	| { ok: false; error: string };
+	| { ok: false; error: string; code?: 'outside-michigan' };
 
 const GZIP_MAGIC = [0x1f, 0x8b];
 const POINT_TAG = /<(?:trkpt|rtept)\b([^>]*)>/g;
@@ -51,7 +54,7 @@ function decode(buf: Buffer): { ok: true; text: string } | { ok: false; error: s
 
 function validateText(
 	text: string
-): { ok: true; pointCount: number } | { ok: false; error: string } {
+): { ok: true; pointCount: number } | { ok: false; error: string; code?: 'outside-michigan' } {
 	const content = text.replace(/^\uFEFF/, '').trim();
 
 	if (!/^<\?xml\s+version\s*=\s*["']1\.\d["']/i.test(content)) {
@@ -68,6 +71,7 @@ function validateText(
 	}
 
 	let pointCount = 0;
+	let inMichigan = 0;
 	for (const match of content.matchAll(POINT_TAG)) {
 		pointCount++;
 		if (pointCount > maxPoints) {
@@ -81,9 +85,13 @@ function validateText(
 		if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
 			return { ok: false, error: 'Coordinates out of valid range' };
 		}
+		if (isInMichigan(lat, lon)) inMichigan++;
 	}
 	if (pointCount === 0) {
 		return { ok: false, error: 'GPX file must contain at least one track or route point' };
+	}
+	if (!enoughInMichigan(inMichigan, pointCount)) {
+		return { ok: false, error: OUTSIDE_MICHIGAN_MESSAGE, code: 'outside-michigan' };
 	}
 
 	return { ok: true, pointCount };
