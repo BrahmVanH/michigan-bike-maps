@@ -1,80 +1,42 @@
 import { browser } from '$app/env';
 
 let wasmModule: any = null;
-let isLoading = false;
+let loading: Promise<any> | null = null;
 
+/**
+ * Loads and initialises the route processor (gpx-file-processor-wasm, built
+ * with `wasm-pack --target web` into static/wasm). Resolves to the module's
+ * exports; null during SSR. Concurrent callers share one load.
+ *
+ * Throws with the real reason when it can't load (blocked or missing
+ * .wasm, no WebAssembly support, a chunk that won't download), so the
+ * Sentry issue says what went wrong. A failed load can be retried.
+ *
+ * There used to be a fallback that injected /wasm/gpx_file_processor_wasm.js
+ * as a script and looked for `window.wasm_bindgen`. That global only exists
+ * in `--target no-modules` builds, so the fallback could never work, and it
+ * replaced the real error with "WASM module not found in global scope".
+ */
 export async function loadWasmModule() {
 	if (!browser) return null;
 	if (wasmModule) return wasmModule;
-
-	if (isLoading) {
-		return new Promise((resolve) => {
-			const checkInterval = setInterval(() => {
-				if (wasmModule || !isLoading) {
-					clearInterval(checkInterval);
-					resolve(wasmModule);
-				}
-			}, 100);
-		});
-	}
-
-	isLoading = true;
-
-	try {
-		// This should work with your vite.config.ts setup
-		const wasmPkg = await import('@wasm/gpx_file_processor_wasm.js');
-
-		// Initialize the WASM module
-		if (typeof wasmPkg.default === 'function') {
-			await wasmPkg.default(); // Initialize the WASM
+	loading ??= (async () => {
+		if (typeof WebAssembly === 'undefined') {
+			throw new Error('Route processor failed to load: this browser has no WebAssembly support');
 		}
-
-		wasmModule = wasmPkg;
-
-		return wasmModule;
-	} catch (error) {
-		// console.error('Failed to load WASM module:', error);
-
 		try {
-			const scriptElement = document.createElement('script');
-			scriptElement.type = 'module';
-
-			const nonceElement = document.querySelector('script[nonce]');
-			if (nonceElement) {
-				scriptElement.nonce = nonceElement.getAttribute('nonce') || '';
-			}
-
-			scriptElement.src = '/wasm/gpx_file_processor_wasm.js';
-
-			return new Promise((resolve, reject) => {
-				scriptElement.onload = async () => {
-					try {
-						const globalWasm = (window as any).wasm_bindgen;
-						if (globalWasm) {
-							await globalWasm('/wasm/gpx_file_processor_wasm_bg.wasm');
-							wasmModule = globalWasm;
-							resolve(wasmModule);
-						} else {
-							reject(new Error('WASM module not found in global scope'));
-						}
-					} catch (err) {
-						reject(err);
-					}
-				};
-
-				scriptElement.onerror = () => {
-					reject(new Error('Failed to load WASM script'));
-				};
-
-				document.head.appendChild(scriptElement);
-			});
-		} catch (fallbackError) {
-			// console.error('Fallback method also failed:', fallbackError);
-			throw fallbackError;
+			const pkg = await import('@wasm/gpx_file_processor_wasm.js');
+			if (typeof pkg.default === 'function') await pkg.default();
+			wasmModule = pkg;
+			return pkg;
+		} catch (error) {
+			const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+			throw new Error(`Route processor failed to load: ${reason}`, { cause: error });
 		}
-	} finally {
-		isLoading = false;
-	}
+	})().finally(() => {
+		loading = null;
+	});
+	return loading;
 }
 
 /**
