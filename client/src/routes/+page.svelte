@@ -51,6 +51,19 @@
 
 	// Open on desktop, collapsed on phones where the form would cover the map
 	let cardOpen = $state(false);
+	let isDesktop = false;
+
+	/**
+	 * Phones and tablets: touching the map closes the share and theme cards,
+	 * which cover most of the screen there. Desktop keeps them open, since
+	 * the upload card sits beside the map and is open by default.
+	 * A closed upload card is only hidden, so a file in progress is kept.
+	 */
+	function closeCardsOnMapPress() {
+		if (isDesktop) return;
+		cardOpen = false;
+		themeOpen = false;
+	}
 
 	// Theme picker. Loaded with the map rather than in this page's own bundle,
 	// since it pulls in the theme config (and MapTiler's style list).
@@ -77,7 +90,10 @@
 	}
 
 	onMount(() => {
-		cardOpen = window.matchMedia('(min-width: 1024px)').matches;
+		const desktop = window.matchMedia('(min-width: 1024px)');
+		cardOpen = desktop.matches;
+		isDesktop = desktop.matches;
+		desktop.addEventListener('change', (e) => (isDesktop = e.matches));
 		const choice = chooseMapRenderer();
 		usingMapLibre = choice.renderer === 'maplibre';
 		activeRenderer = choice.renderer;
@@ -103,8 +119,13 @@
 <main class="relative h-dvh w-screen overflow-hidden bg-black">
 	{#if lazyMap}
 		{#await lazyMap then { default: Map }}
-			<!-- isolate: keeps the map's z-indexes (500-3000) from covering body-level portals -->
-			<div in:fade={{ duration: 1200 }} class="absolute inset-0 isolate">
+			<!-- isolate: keeps the map's z-indexes (500-3000) from covering body-level portals.
+			     Capture phase, so the map's own handlers can't swallow the press. -->
+			<div
+				in:fade={{ duration: 1200 }}
+				class="absolute inset-0 isolate"
+				onpointerdowncapture={closeCardsOnMapPress}
+			>
 				<Map
 					routes={session.routes}
 					routeInfo={session.info}
