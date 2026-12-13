@@ -13,6 +13,8 @@ declare global {
 	interface Window {
 		dataLayer: any[];
 	}
+	/** Sentry environment, set at build time in vite.config.ts. */
+	const __SENTRY_ENVIRONMENT__: string;
 }
 
 export {};

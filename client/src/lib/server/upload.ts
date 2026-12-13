@@ -15,6 +15,7 @@ import { maxUploadSize } from '#lib/config/gpx.ts';
 import type { s3Obj } from '@/types';
 import { isDemo } from '#lib/server/demo.ts';
 import { checkRideStats } from '#lib/server/rideStats.ts';
+import { reportError } from '#lib/report.ts';
 
 /**
  * Writes the stats row for a stored file. Never throws: the file is already
@@ -44,6 +45,7 @@ async function recordRouteMeta(
 		});
 	} catch (err) {
 		console.error(`[upload] saving route stats failed for ${fileName}`, err);
+		reportError(err, 'upload.stats');
 	}
 }
 
@@ -152,6 +154,7 @@ export const uploadActions = {
 			};
 		} catch (error) {
 			console.error('Error uploading GPX to S3:', error);
+			reportError(error, 'upload.s3', { format: prepared.format, bytes: prepared.body.length });
 
 			return fail(500, {
 				form,

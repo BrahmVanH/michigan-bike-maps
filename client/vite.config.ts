@@ -10,10 +10,36 @@ import { defineConfig } from 'vite';
 import { partytownVite } from '@qwik.dev/partytown/utils';
 import path from 'path';
 import { visualizer } from 'rollup-plugin-visualizer';
+import { sentrySvelteKit } from '@sentry/sveltekit/vite';
 
 // Vitest only needs SvelteKit's resolver (#lib, $app/env, aliases). The other
 // plugins build wasm, copy partytown files, or process images.
 const isTest = !!process.env.VITEST;
+
+// Sentry environment, baked in at build time (src/lib/sentry.ts). Netlify
+// sets CONTEXT during its builds; anything else is "development", which
+// keeps Sentry switched off. SENTRY_ENVIRONMENT overrides both.
+const netlifyContext = process.env.CONTEXT;
+const sentryEnvironment =
+	process.env.SENTRY_ENVIRONMENT ||
+	(netlifyContext && netlifyContext !== 'dev' ? netlifyContext : 'development');
+
+// Source maps go to Sentry only when a token is set (Netlify build env), so
+// local builds don't try to upload. A failed upload warns instead of failing
+// the deploy: unreadable stack traces beat a site that won't ship.
+const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
+const sentry = sentrySvelteKit({
+	org: 'brahm-van-houzen-studio',
+	project: 'michigan-bike-maps',
+	authToken: sentryAuthToken,
+	autoUploadSourceMaps: !!sentryAuthToken,
+	// Netlify isn't on the SDK's list; 'other' skips adapter-specific guesses
+	adapter: 'other',
+	// Netlify's commit hash, so issues show which deploy they came from
+	...(process.env.COMMIT_REF ? { release: { name: process.env.COMMIT_REF } } : {}),
+	telemetry: false,
+	errorHandler: (err) => console.warn('[sentry] source map upload failed:', err.message)
+});
 
 // SvelteKit 3: what used to live in svelte.config.js. Shared by dev, build and tests.
 const kit = sveltekit({
@@ -24,6 +50,9 @@ const kit = sveltekit({
 		'@wasm': './static/wasm'
 	},
 	adapter: adapter(),
+	// Server spans for handle, load, actions and endpoints, picked up by Sentry
+	// (src/instrumentation.server.ts)
+	tracing: { server: true },
 	// CSP (including per-request nonces) is generated here. Don't add a CSP
 	// header in hooks.server.ts or netlify.toml: browsers enforce every CSP
 	// header they receive.
@@ -77,11 +106,16 @@ const kit = sveltekit({
 });
 
 export default defineConfig({
+	define: {
+		__SENTRY_ENVIRONMENT__: JSON.stringify(isTest ? 'development' : sentryEnvironment)
+	},
 	plugins: isTest
 		? [kit]
 		: [
 				enhancedImages(),
 				tailwindcss(),
+				// Must come before the SvelteKit plugin
+				sentry,
 				kit,
 				// Bundle report only on demand: ANALYZE=1 npm run build
 				...(process.env.ANALYZE

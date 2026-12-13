@@ -68,6 +68,7 @@
 		"@maptiler/leaflet-maptilersdk": "^4.1.0",
 		"@poppanator/sveltekit-svg": "^5.0.1",
 		"@qwik.dev/partytown": "^0.11.2",
+		"@sentry/sveltekit": "^11.27.0",
 		"leaflet": "^1.9.4",
 		"leaflet-edgebuffer": "^1.0.7",
 		"maplibre-gl": "^6.22.0",

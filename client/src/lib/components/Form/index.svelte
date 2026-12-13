@@ -32,6 +32,7 @@
 	import { zodClient } from 'sveltekit-superforms/adapters/zod4';
 	import { formSchema, type FormSchema } from './schema';
 	import WasmLoader from '../WasmLoader.svelte';
+	import { reportError } from '#lib/report.ts';
 	import DataPolicy from '../DataPolicy.svelte';
 	import DownloadGpxInstructions from '../DownloadGpxInstructions.svelte';
 	import type { s3Obj } from '@/types';
@@ -435,6 +436,7 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 	autoLoad={true}
 	onload={({ success, error }) => {
 		if (!success || error) {
+			reportError(error ?? new Error('Route processor (wasm) failed to load'), 'wasm');
 			wasmFailed = true;
 			uploadMessage =
 				"Your browser couldn't load our route processor, so uploads are turned off. Please try a current version of Chrome, Firefox, Safari, or Edge.";

@@ -32,6 +32,7 @@ import {
 
 import { dev } from '$app/env';
 import { DynamoRateLimiterStore } from '#lib/server/rateLimitStore.ts';
+import { reportError } from '#lib/report.ts';
 
 /** Total uploads accepted per hour across all visitors. Protects the bucket from distributed abuse. */
 export const SITE_WIDE_UPLOADS_PER_HOUR = 100;
@@ -45,6 +46,8 @@ if (!dev) {
 	}
 	if (!TABLE) {
 		console.error('[rate-limit] RATE_LIMIT_TABLE is not set; all uploads will be refused');
+		// Every upload fails while this is true, so make it an issue, not just a log line
+		reportError(new Error('RATE_LIMIT_TABLE is not set; all uploads are refused'), 'rate-limit');
 	}
 }
 
@@ -109,6 +112,7 @@ export async function checkUploadRateLimit(
 		return 'ok';
 	} catch (err) {
 		console.error('[rate-limit] DynamoDB check failed; refusing upload', err);
+		reportError(err, 'rate-limit');
 		return 'unavailable';
 	}
 }

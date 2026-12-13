@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 	checkUploadRateLimit: vi.fn(),
 	setupRateLimiter: vi.fn(),
 	saveRouteMeta: vi.fn(),
+	reportError: vi.fn(),
 	routeMetaIsLocal: false,
 	demoMode: false
 }));
@@ -42,6 +43,7 @@ vi.mock('@/rateLimiter', () => ({
 	checkUploadRateLimit: mocks.checkUploadRateLimit,
 	setupRateLimiter: mocks.setupRateLimiter
 }));
+vi.mock('#lib/report.ts', () => ({ reportError: mocks.reportError }));
 
 const { actions, load } = await import('./+page.server');
 
@@ -159,6 +161,11 @@ describe('upload action: storing files', () => {
 		expect(result.status).toBe(500);
 		expect(JSON.stringify(result.data)).not.toMatch(/AccessDenied|secret-bucket/);
 		expect(errorLog).toHaveBeenCalled();
+		// Reported to Sentry, with sizes but none of the file's content
+		expect(mocks.reportError).toHaveBeenCalledWith(expect.any(Error), 'upload.s3', {
+			format: 'original',
+			bytes: expect.any(Number)
+		});
 	});
 
 	it('skips S3 in dev and returns a mock success', async () => {
@@ -206,6 +213,7 @@ describe('upload action: route stats', () => {
 			expect.stringMatching(/saving route stats failed/),
 			expect.any(Error)
 		);
+		expect(mocks.reportError).toHaveBeenCalledWith(expect.any(Error), 'upload.stats');
 	});
 
 	it('does not save stats when S3 fails', async () => {

@@ -10,6 +10,7 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { getPublicRoutes } from '@/API';
 import type { PublicRoutesResult } from '#lib/server/publicRoutes.ts';
+import { reportError } from '#lib/report.ts';
 
 const CACHE_MS = 5 * 60 * 1000;
 let cache: { at: number; data: PublicRoutesResult } | null = null;
@@ -27,6 +28,7 @@ export const GET: RequestHandler = async () => {
 		});
 	} catch (err) {
 		console.error('[api/routes] listing public routes failed', err);
+		reportError(err, 'routes.list');
 		return Response.json(
 			{ routes: [], truncated: false, error: 'Routes are unavailable right now.' },
 			{ status: 503, headers: { 'Cache-Control': 'no-store' } }

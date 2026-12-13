@@ -8,6 +8,7 @@
  */
 
 import type { PublicRouteStats } from '#lib/server/routeMeta.ts';
+import { reportError } from '#lib/report.ts';
 
 export const PUBLIC_ROUTES_PREFIX = 'routes/v1/';
 export const PRIVATE_GPX_PREFIX = 'gpx/';
@@ -91,6 +92,7 @@ export async function listPublicRoutes(deps: PublicRoutesDeps): Promise<PublicRo
 		} catch (err) {
 			// The map works without stats, so don't fail the whole listing
 			console.error('[routes] route stats lookup failed; listing without stats', err);
+			reportError(err, 'routes.stats', { routes: routes.length });
 		}
 	}
 
