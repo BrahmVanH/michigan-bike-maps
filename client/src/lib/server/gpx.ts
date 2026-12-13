@@ -122,7 +122,8 @@ export function prepareGpxForStorage(upload: Buffer): PreparedGpx {
 		`creator\\s*=\\s*["']${reducedCreator.replace(/\./g, '\\.')}["']`
 	).test(decoded.text)
 		? 'reduced-v1'
-		: 'original';
+    : 'original';
+	
 
 	const body = isGzip(upload) ? upload : gzipSync(decoded.text);
 
