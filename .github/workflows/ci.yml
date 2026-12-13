@@ -17,6 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
+    # The app lives in client/ (an npm workspace; the lockfile is at the repo
+    # root). GitHub only reads workflows from the root .github/, so this file
+    # stays here and every step runs in client/.
+    defaults:
+      run:
+        working-directory: client
+
     # Placeholder values so $app/env/* imports resolve during type checks
     # and tests. Nothing in CI talks to AWS; S3 and DynamoDB are mocked.
     env:
@@ -36,15 +43,16 @@ jobs:
           # SvelteKit 3 needs Node 22.17+; keep in step with netlify.toml
           node-version: 22
           cache: npm
+          cache-dependency-path: package-lock.json
 
-      # Installs the toolchain pinned in rust-toolchain.toml
+      # Installs the toolchain pinned in client/rust-toolchain.toml
       # (stable + wasm32-unknown-unknown)
       - name: Install Rust toolchain
         run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: gpx-file-processor-wasm
+          workspaces: client/gpx-file-processor-wasm
 
       - uses: taiki-e/install-action@v2
         with:
