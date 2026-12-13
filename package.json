@@ -1,87 +1,23 @@
 {
-	"name": "michigan-bike-maps-official",
-	"private": true,
-	"version": "0.0.1",
-	"type": "module",
-	"scripts": {
-		"dev": "npm run wasm && vite dev",
-		"dev-lite": "vite dev",
-		"build": "npm run wasm && vite build",
-		"preview": "vite preview",
-		"prepare": "svelte-kit sync || echo ''",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"format": "prettier --write .",
-		"lint": "prettier --check .",
-		"test": "vitest run",
-		"test:watch": "vitest",
-		"test:rust": "cargo test --manifest-path gpx-file-processor-wasm/Cargo.toml",
-		"modulize-wasm": "node ./gpx-file-processor-wasm/modulize.js",
-		"wasm": "wasm-pack build ./gpx-file-processor-wasm --target web --release --out-dir ../static/wasm && npm run modulize-wasm",
-		"modulize-wasm:netlify": "node ./gpx-file-processor-wasm/modulize.js netlify",
-		"wasm:netlify": "cd gpx-file-processor-wasm && wasm-pack build --target web --release && cd .. && npm run modulize-wasm:netlify",
-		"check-build-test": "npm run check && npm run build && npm run test",
-		"check-build-test-full": "npm run test:rust && cargo build --manifest-path gpx-file-processor-wasm/Cargo.toml && npm run wasm && npm run check && npm run build &&  npm run test"
-	},
-	"devDependencies": {
-		"@iconify/svelte": "^5.0.1",
-		"@internationalized/date": "^3.8.1",
-		"@lucide/svelte": "^0.515.0",
-		"@sveltejs/adapter-netlify": "^7.0.0",
-		"@sveltejs/enhanced-img": "^1.0.1",
-		"@sveltejs/kit": "^3.0.0",
-		"@sveltejs/vite-plugin-svelte": "^7.0.0",
-		"@tailwindcss/forms": "^0.5.9",
-		"@tailwindcss/typography": "^0.5.15",
-		"@tailwindcss/vite": "^4.3.5",
-		"@types/geojson": "^7946.0.16",
-		"@types/leaflet": "^1.9.20",
-		"@types/node": "^24.3.0",
-		"@wasm-tool/rollup-plugin-rust": "^3.0.5",
-		"bits-ui": "^2.9.3",
-		"clsx": "^2.1.1",
-		"formsnap": "^2.1.0",
-		"happy-dom": "^18.0.1",
-		"prettier": "^3.6.2",
-		"prettier-plugin-svelte": "^3.4.0",
-		"prettier-plugin-tailwindcss": "^0.6.14",
-		"rollup-plugin-visualizer": "^7.3.0",
-		"svelte": "^5.57.2",
-		"svelte-check": "^4.7.5",
-		"sveltekit-superforms": "^3.1.0",
-		"tailwind-merge": "^3.3.1",
-		"tailwind-variants": "^2.1.0",
-		"tailwindcss": "^4.3.5",
-		"tw-animate-css": "^1.3.7",
-		"typescript": "^6.0.0",
-		"vaul-svelte": "^1.0.0-next.7",
-		"vite": "^8.4.0",
-		"vitest": "^4.1.12",
-		"zod": "^4.6.7"
-	},
-	"dependencies": {
-		"@aws-sdk/client-dynamodb": "^3.864.0",
-		"@aws-sdk/client-s3": "^3.864.0",
-		"@aws-sdk/s3-request-presigner": "^3.864.0",
-		"@mapbox/togeojson": "^0.16.2",
-		"@maptiler/client": "^2.5.0",
-		"@maptiler/leaflet-maptilersdk": "^4.1.0",
-		"@poppanator/sveltekit-svg": "^5.0.1",
-		"@qwik.dev/partytown": "^0.11.2",
-		"leaflet": "^1.9.4",
-		"leaflet-edgebuffer": "^1.0.7",
-		"maplibre-gl": "^6.22.0",
-		"sveltekit-rate-limiter": "^0.8.0",
-		"uuid": "^11.1.0",
-		"vite-plugin-wasm-pack": "^0.1.12"
-	},
-	"allowScripts": {
-		"@tailwindcss/oxide@4.1.12": true,
-		"esbuild@0.25.9": true,
-		"sharp@0.34.3": true
-	},
-	"imports": {
-		"#lib": "./src/lib/index.js",
-		"#lib/*": "./src/lib/*"
-	}
+  "name": "michigan-bike-maps-official",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [ "client/"],
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BrahmVanH/michigan-bike-maps.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/BrahmVanH/michigan-bike-maps/issues"
+  },
+  "homepage": "https://github.com/BrahmVanH/michigan-bike-maps#readme"
 }
