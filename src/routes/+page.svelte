@@ -27,7 +27,13 @@
 	let rendererFallback = $state<string | null>(null);
 	let mapPerf = $state<MapPerfInfo | null>(null);
 
-	const loadLeaflet = (): Promise<MapModule> => import('#lib/components/map/index.svelte');
+	// Browser only. The SSR branch drops the import from the server build:
+	// Netlify bundles the server into one file, which hoists Leaflet's
+	// top-level code to function startup, where it crashes on `window`.
+	const loadLeaflet = (): Promise<MapModule> =>
+		import.meta.env.SSR
+			? Promise.reject(new Error('The map only loads in the browser'))
+			: import('#lib/components/map/index.svelte');
 
 	/** MapLibre couldn't start or lost WebGL for good: switch to Leaflet. */
 	function handleMapFail(reason: string) {
