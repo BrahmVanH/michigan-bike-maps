@@ -33,6 +33,7 @@
 	import { formSchema, type FormSchema } from './schema';
 	import WasmLoader from '../WasmLoader.svelte';
 	import { reportError } from '#lib/report.ts';
+	import { formatBytes, percentSmaller } from '#lib/utils/fileSize.ts';
 	import DataPolicy from '../DataPolicy.svelte';
 	import DownloadGpxInstructions from '../DownloadGpxInstructions.svelte';
 	import type { s3Obj } from '@/types';
@@ -100,6 +101,14 @@
 	let isProcessing = $state(false); // wasm is (re)building the upload file
 	// JSON of the wasm ride stats (duration etc.) for the file in #gpxFile; '' if none
 	let rideStats = $state('');
+	// Bytes of the file the visitor picked, and of the reduced file in #gpxFile
+	let originalSize = $state<number | null>(null);
+	let processedSize = $state<number | null>(null);
+	const sizeSaving = $derived(
+		originalSize !== null && processedSize !== null
+			? percentSmaller(originalSize, processedSize)
+			: null
+	);
 	let processSeq = 0; // ignores results from superseded slider changes
 	let wasmFailed = $state(false);
 
@@ -213,6 +222,8 @@
 		if (helperInputRef) helperInputRef.value = '';
 
 		selectedFileName = file.name;
+		originalSize = file.size;
+		processedSize = null;
 		previewPoints = [];
 		originalGpxText = '';
 		processedFileName = '';
@@ -300,6 +311,7 @@
 			dataTransfer.items.add(compressedFile);
 			formInput.files = dataTransfer.files;
 			processedFileName = compressedFile.name;
+			processedSize = compressedFile.size;
 
 			// Show the stored (trimmed, reduced) route on the map after upload
 			uploadedGpxString = await decompressGpx(bytes);
@@ -308,6 +320,7 @@
 			if (seq !== processSeq) return;
 			if (fileInputRef) fileInputRef.value = '';
 			processedFileName = '';
+			processedSize = null;
 			uploadMessage = error instanceof Error ? error.message : 'Error processing GPX file';
 			uploadSuccess = false;
 		} finally {
@@ -404,6 +417,8 @@
 		uploadMessage = wasmFailed ? uploadMessage : '';
 		selectedFileName = '';
 		processedFileName = '';
+		originalSize = null;
+		processedSize = null;
 		showFullProcessedName = false;
 		originalGpxText = '';
 		uploadedGpxString = '';
@@ -633,6 +648,19 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 										<span>{processedFileName}</span>
 									</p>
 								{/if}
+								{#if originalSize !== null && processedSize !== null}
+									<!-- Before/after size of what's actually uploaded; updates with the trim sliders -->
+									<p class="file-sizes" class:updating={isProcessing}>
+										<span class="sr-only">File size:</span>
+										<span>{formatBytes(originalSize)}</span>
+										<span aria-hidden="true">→</span>
+										<span class="sr-only">after processing,</span>
+										<span class="after">{formatBytes(processedSize)}</span>
+										{#if sizeSaving !== null}
+											<span class="saving">{sizeSaving}% smaller</span>
+										{/if}
+									</p>
+								{/if}
 								{#if !selectedFileName}
 									<p class="mt-1 text-xs text-gray-400">GPX files only (max 10MB)</p>
 									{#if demo}
@@ -808,5 +836,29 @@ Uses a semi-transparent background to maintain contrast against map backgrounds
 		100% {
 			transform: rotate(360deg);
 		}
+	}
+
+	.file-sizes {
+		margin-top: 0.25rem;
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: center;
+		gap: 0.375rem;
+		font-size: 0.75rem;
+		color: #9ca3af;
+		font-variant-numeric: tabular-nums;
+		transition: opacity 150ms ease;
+	}
+	.file-sizes .after {
+		color: #e5e7eb;
+		font-weight: 600;
+	}
+	.file-sizes .saving {
+		color: rgb(253 186 116);
+	}
+	/* Dimmed while a slider change rebuilds the file, so a stale number doesn't read as final */
+	.file-sizes.updating {
+		opacity: 0.5;
 	}
 </style>
