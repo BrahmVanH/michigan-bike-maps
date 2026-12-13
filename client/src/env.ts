@@ -15,8 +15,11 @@ export const variables = defineEnvVars({
 	// Only the exact string "true" turns it on. See src/lib/server/demo.ts.
 	DEMO_MODE: { schema: (input) => input === 'true' },
 	AWS_REGION_PROD: { static: true },
-	AWS_ACCESS_KEY_ID_PROD: { static: true },
-	AWS_SECRET_ACCESS_KEY_PROD: { static: true },
+	// Secrets: read when the server starts, never inlined. With `static: true`
+	// the values were written into the server bundle and its source map, and
+	// the source map is uploaded to Sentry with every Netlify build.
+	AWS_ACCESS_KEY_ID_PROD: {},
+	AWS_SECRET_ACCESS_KEY_PROD: {},
 	PUBLIC_MAP_TILER_API_KEY: { public: true, static: true },
 	AWS_S3_BUCKET_GPX_PROD: { static: true }
 });
